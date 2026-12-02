@@ -6,33 +6,33 @@
     color: var(--ink);
     background: var(--canvas);
     font-synthesis: none;
-    /* Old paper palette (see README "Design rules"). Contrast checked against WCAG AA. */
-    --ink: #2b2419; /* sepia black, 12.7:1 on canvas */
-    --ink-2: #4a4031;
-    --muted: #6b5f4a; /* 5.2:1 on canvas, 5.8:1 on surface */
-    --faint: #8c7f68; /* 3.2:1, icons and large text only */
-    --on-accent: #fbf7ee;
-    --canvas: #f1e9d6; /* aged paper */
-    --surface: #fbf7ee; /* fresh paper: inputs, calendar, grids, cards */
-    --soft: #ebe2cc;
-    --soft-2: #e3d8bf;
-    --line: #d6c9ab;
-    --line-soft: #e3d9c3;
-    --control: #8c7f68; /* input and button borders, 3.7:1 on surface */
-    --control-strong: #6b5f4a;
-    --accent: #46663a; /* forest green: buttons, focus, active step; text 6.1:1 */
-    --accent-hover: #36502c;
-    --accent-text: #36502c; /* text on olive tints, 6.8:1 */
-    --accent-soft: #e2e3c4; /* open hours, selected chips */
-    --accent-mid: #c3cf9f;
-    --free: #a9c27f; /* marked free time; dark text 7.3:1, edged with --accent */
-    --free-ink: #1f2e14;
-    --peach: #f3d6b8;
-    --peach-ink: #833a10;
-    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-display: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
+    /* Light cream and deep green palette (see README "Design rules"). Contrast checked against WCAG AA. */
+    --ink: #1d1f1a; /* 15.2:1 on canvas */
+    --ink-2: #3d4038;
+    --muted: #63665c; /* 5.4:1 on canvas, 5.7:1 on surface */
+    --faint: #8a8c80; /* icons and large text only */
+    --on-accent: #fdfcf8;
+    --canvas: #f7f5ee; /* light cream page */
+    --surface: #fdfcf8; /* inputs, calendar, grids, cards */
+    --soft: #efece2;
+    --soft-2: #e7e3d6;
+    --line: #e2ddcf;
+    --line-soft: #ece8dd;
+    --control: #8a8c80; /* input and button borders, 3.3:1 on surface */
+    --control-strong: #63665c;
+    --accent: #1f4a36; /* deep green: buttons, picked days, active step; text 9.8:1 */
+    --accent-hover: #163828;
+    --accent-text: #1f4a36; /* text on green tints, 8.0:1 */
+    --accent-soft: #dde8df; /* open hours, selected chips */
+    --accent-mid: #b9d0bf;
+    --free: #9fc4a9; /* marked free time; dark text 8.3:1, edged with --accent */
+    --free-ink: #13261b;
+    --peach: #f6e2cc;
+    --peach-ink: #7f3d12;
+    --font-body: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Inter Tight Variable", "Inter Tight", "Inter Variable", system-ui, sans-serif;
     --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
-    --radius: 3px; /* near-square corners everywhere */
+    --radius: 2px; /* near-square corners everywhere */
     --slot-height: 20px;
   }
 
@@ -3061,40 +3061,36 @@
   background: var(--soft-2);
 }
 
-/* ---------- Old paper look: grain, retro type, square corners ---------- */
+/* ---------- Cream & green: big grotesk headings, tab steps, few lines ---------- */
 
-/* A faint paper grain over the aged-paper ground (an SVG noise tile, no image file). */
 .app-shell {
-  background-color: var(--canvas);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background: var(--canvas);
 }
 
 .site-header {
-  border-bottom-color: var(--line);
+  border-bottom-color: var(--line-soft);
 }
 
-/* Headings and the big result time use the old-style serif. */
+/* Headings: a tight, bold grotesk; the page title is large. */
 h1,
 h2,
 .brand,
 .nearest-time,
 .sent-card h2 {
   font-family: var(--font-display);
-  font-optical-sizing: auto;
-  font-variation-settings:
-    "SOFT" 50,
-    "WONK" 0;
-  letter-spacing: -0.01em;
+  font-weight: 700;
+  letter-spacing: -0.02em;
 }
 
-h1 {
-  font-weight: 600;
+.page-heading h1 {
+  font-size: clamp(32px, 2.6vw + 12px, 48px);
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
 
-/* Times, small caps labels and links read like a timetable. */
+/* Times, links and small labels read like a timetable. */
 .time-label,
 .time-cell > span,
-.nearest-kicker,
 .step-number,
 .link-field input,
 .duration-value input,
@@ -3103,14 +3099,150 @@ h1 {
   font-family: var(--font-mono);
 }
 
-.nearest-kicker {
+.nearest-kicker,
+.month-weekdays,
+.date-heading .weekday {
+  font-size: 12px;
   letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
-/* Square corners: steps, chips and icons too. */
+/* Steps are plain tabs: "01 Create event", only the current one is underlined. */
+.step-nav {
+  gap: 8px 32px;
+  margin-bottom: 32px;
+}
+
 .step-item,
+.step-item:first-child,
+.step-item:last-child {
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+}
+
+.step-item + .step-item::before {
+  display: none;
+}
+
+.step-item:hover:not(.active) {
+  color: var(--ink);
+  background: transparent;
+  border-bottom-color: var(--line);
+}
+
+.step-item.active {
+  color: var(--ink);
+  background: transparent;
+  border-bottom-color: var(--accent);
+}
+
 .step-item .step-number,
+.step-item.active .step-number,
+.step-item.done .step-number {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin-right: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  color: var(--faint);
+  background: transparent;
+  font-size: 12px;
+}
+
+.step-item.active .step-number {
+  color: var(--accent-text);
+}
+
+.step-item.done .step-number {
+  color: var(--accent-text);
+}
+
+/* Picked days are solid green, like a marked timetable. */
+.month-day.is-selected {
+  color: var(--on-accent);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+/* Fewer lines: bands inside the calendar and grids are plain, row lines are faint. */
+.calendar-toolbar,
+.calendar-legend,
+.month-toolbar,
+.month-weekdays,
+.month-bottom,
+.calendar-corner,
+.date-heading {
+  background: var(--surface);
+}
+
+.month-weekdays,
+.calendar-toolbar {
+  border-bottom-color: var(--line-soft);
+}
+
+.calendar-legend,
+.month-bottom {
+  border-top-color: var(--line-soft);
+}
+
+.time-label,
+.date-heading,
+.calendar-corner {
+  border-color: var(--line-soft);
+}
+
+.time-cell {
+  border-color: var(--line-soft);
+}
+
+.time-cell.quarter-hour {
+  border-top-color: transparent;
+}
+
+/* The hours bar is plain text and a button until a block is being edited. */
+.hours-bar:not(.is-open) {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.group-hours-note {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.site-header,
+.results-paper,
+.individual-panel,
+.share-card {
+  border-color: var(--line);
+}
+
+/* Square corners everywhere. */
+.step-item,
 .sent-icon,
 .role-pill {
   border-radius: var(--radius);
+}
+
+/* Blocks read as solid bars: no row lines inside them, a thin gap between days,
+   and a dark left edge like the bars in a timetable. */
+.time-cell.selected,
+.open-times .time-cell.selected {
+  border-bottom-width: 0;
+  border-right-color: var(--surface);
+}
+
+.open-times .time-cell.selected {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.month-weekdays span {
+  font-size: 12px;
+  font-weight: 600;
 }

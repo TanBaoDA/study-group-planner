@@ -1469,9 +1469,7 @@ export default function App() {
                 onClick={() => navigate(item.id)}
                 aria-current={view === item.id ? "step" : undefined}
               >
-                <span className="step-number">
-                  {created && i < currentStep ? <Icon name="check" size={16} /> : i + 1}
-                </span>
+                <span className="step-number">{String(i + 1).padStart(2, "0")}</span>
                 {item.label}
               </button>
             ))}
