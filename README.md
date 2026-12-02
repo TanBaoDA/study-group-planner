@@ -32,7 +32,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
 
 ## What the prototype does
 
-1. **Create event**: title, candidate dates (month picker), session duration, daily survey window. Click a day to toggle it, or drag across days: the rectangle of days between the start and current day is selected (e.g. Mon to Fri of two weeks); starting on a selected day clears it instead.
+1. **Create event**: title, session duration and default daily times on top; candidate dates and their times below. Click a day to toggle it, or drag across days: the rectangle of days between the start and current day is selected (e.g. Mon to Fri of two weeks); starting on a selected day clears it instead. Every date uses the default daily times until you change it: tick dates in the list (Shift-click ticks a range, or "Select all") and click Morning / Afternoon / Evening / All day, or a custom range + Apply; each row also has its own start/end. In Availability, times outside a date's window are grey and can't be selected; matching only searches inside each date's window (`DayWindows` in `src/planner.ts`).
 2. **Share event**: participant link and private organiser link (demo links, nothing is stored). The organiser link has "Copy" and "Open" (new tab) buttons.
 3. **Availability**: participant enters a display name and marks free 15-minute blocks.
    - Click a cell to toggle it.
