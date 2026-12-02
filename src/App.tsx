@@ -1353,12 +1353,6 @@ export default function App() {
                             })}
                             , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
                           </strong>
-                          <p>
-                            Everyone has {nearestMinutes} minutes free
-                            {nearestMinutes >= duration
-                              ? `, enough for your ${duration}-minute session.`
-                              : `. That is shorter than your ${duration}-minute session.`}
-                          </p>
                           {nearestMinutes < duration && (
                             <Button
                               variant="text"
