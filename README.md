@@ -1,8 +1,8 @@
-# Study Group Planner
+# sTUDi (Study Group Planner)
 
 > **TU Delft student project** for the course CSE12B *Human Computer Interaction & AI-Assisted Prototyping* (HAIP), 2026-27, Group 36. Made by students for coursework; not an official TU Delft product.
 
-A mid-fidelity, clickable web prototype that helps first-year international students find a study time that works for the whole group. An organiser creates an event, shares a link, everyone marks when they are free, and the app shows the times that fit **everyone**.
+A clickable web prototype that helps first-year international students find a study time that works for the whole group. An organiser creates an event, shares a link, everyone marks when they are free, and the app shows the times that fit **everyone**.
 
 The code was generated and iterated in **Figma Make** (file `testHAIP`) and exported here.
 
@@ -28,31 +28,40 @@ Other scripts:
 | `pnpm test` | Run the 11 unit tests for the matching logic (`src/planner.test.mjs`) |
 | `pnpm typecheck` | TypeScript check |
 
-Open a specific screen directly with `?view=create`, `?view=share`, `?view=availability` or `?view=results`.
+Open a specific screen directly with `?view=create`, `?view=share`, `?view=availability` or `?view=results`; add `&demo=1` for the prototype helpers (hidden otherwise, and never in shared links).
 
 ## What the prototype does
 
-1. **Create event**: title, session duration and time zone on top; candidate dates and their open times below. The calendar is one scroll box of 12 months (weekday row and month name stay at the top): click a day to toggle it, or drag to pick the rectangle of days between the start and current day, also into the next months (drag to the box's edge and it scrolls by itself; starting on a picked day clears). A note says the grid sets the hours the group can mark, not the organiser's own free times. Next to the calendar, a grid shows the open times of every date (08:00–22:00 to start): drag to open or close times (same as the availability grid), and double-click an open block to remove just that block. A date can have several open blocks. Click an open block to type its times in the hours bar above the grid (From/To with −/+ in 15-minute steps, typed times rounded to the nearest quarter-hour); click more blocks to change them together with one Apply. **Set hours for all dates** replaces every date's times, and new dates get these hours. The × on a date's heading removes that date. Every change in the grid can be undone from the bar for 8 seconds. The 12-month calendar, the note, multi-block editing, "Set hours for all dates" and the × come from Khoi's "Bold campus" version, kept in grayscale. In Availability, times outside a date's open times are grey and can't be selected; matching only uses open times (`open` argument in `src/planner.ts`).
-2. **Share event**: participant link and private organiser link (demo links, nothing is stored). The organiser link has "Copy" and "Open" (new tab) buttons.
-3. **Availability**: participant enters a display name and marks free 15-minute blocks.
+1. **Create event**: title, session duration and time zone on top; candidate dates and their open times below. The calendar is one scroll box of 12 months (weekday row and month name stay at the top): click a day to toggle it, or drag to pick the rectangle of days between the start and current day, also into the next months (drag to the box's edge and it scrolls by itself; starting on a picked day clears). A note says the grid sets the hours the group can mark, not the organiser's own free times. Next to the calendar, a grid shows the open times of every date (08:00–22:00 to start): drag to open or close times (same as the availability grid), and double-click an open block to remove just that block. A date can have several open blocks. Click an open block to type its times in the hours bar above the grid (From/To with −/+ in 15-minute steps, typed times rounded to the nearest quarter-hour); click more blocks to change them together with one Apply. **Set hours for all dates** replaces every date's times, and new dates get these hours. The × on a date's heading removes that date. Every change in the grid can be undone from the bar for 8 seconds. The 12-month calendar, the note, multi-block editing, "Set hours for all dates" and the × come from Khoi's "Bold campus" version. Open times are light green bars. **After the first response, dates and open times are locked** (as promised in D1): the calendar and grid become read-only with a note saying how many people answered, the button becomes "Save changes", and only the title and session duration can change. "Start a new event instead" clears the responses and unlocks it. In Availability, times outside a date's open times are hatched grey and can't be selected; matching only uses open times (`open` argument in `src/planner.ts`).
+2. **Share link**: participant link and private organiser link (demo links, nothing is stored). The organiser link has "Copy" and "Open" (new tab) buttons. "Add my own times" opens Availability for the organiser (optional), with "Back to Share link" above the title so the organiser can still copy the link; "Go to results" is the next step.
+3. **Availability** (participant page, no step bar): participant enters a display name and marks free 15-minute blocks.
    - Click a cell to toggle it.
    - **Drag in any direction, including diagonally**: the rectangle between the start cell and the current cell (across dates and times) is selected, like when2meet. Starting a drag on a selected cell erases the rectangle instead. Works with mouse, touch and pen.
-   - Or type a time range with "Enter time range".
-4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. "Show nearest time" shows the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
+   - **Type exact hours**, the same hours bar as in Create: click a marked block to type its From/To (15-minute steps), click more blocks to change them together, and double-click a block to remove it. **Same hours on all dates** adds one time range to every date, clipped to the organiser's open times; your other times stay. Every change can be undone from the bar for 8 seconds. The month calendar, the × on dates and the "replace all" of Create are left out on purpose: participants don't change the organiser's dates or open times.
+   - With many dates, the grid scrolls sideways (trackpad, Shift + wheel, or the arrows above it); the time column and date headings stay in place, and dragging to the grid's edge scrolls by itself. The Create grid works the same way.
+   - After **Submit availability**, a confirmation page shows a short summary of what was sent (total time and the times per date) with "Change my times".
+4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. Opening Results fetches the responses automatically, and the top card shows the **nearest time everyone is free**, the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
 
-The "Prototype examples" menu (bottom right) loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
+Add `demo=1` to the URL (for example `?view=results&demo=1`) for prototype helpers: "Try example availability" and the "Prototype examples" menu (bottom right), which loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
 
 **Prototype limits:** no backend and no accounts. All state lives in memory and resets on reload; respondents are synthetic examples.
 
 ## Design rules (keep these when you change the UI)
 
-- **Mid-fidelity wireframe style.** Grayscale only: `#000 #333 #666 #999 #ccc #e5e5e5 #f5f5f5 #fff`. No hues, gradients, shadows or illustrations.
-- One font (`system-ui`), sizes 14 / 16 / 24 px, bold for headings.
-- Images, logo and avatars are placeholders: grey box with a diagonal X (`.wireframe-placeholder`).
-- Buttons 40 px high, 4 px radius. Primary = black fill + white text, secondary = white + black border, tertiary = underlined text.
-- Spacing on an 8 px grid; cards have a 1 px `#ccc` border.
+- **Cream & green palette.** Use only the colour tokens at the top of `src/index.css` (`--ink`, `--muted`, `--accent`, `--accent-soft`, `--free`, …), never hard-coded hex values in components. Light cream page (`--canvas` `#f7f5ee`), off-white surfaces for inputs, calendar, grids and cards (`--surface` `#fdfcf8`), near-black text, one deep green (`--accent` `#1f4a36`) for buttons, picked days, the active step and the left edge of time bars, apricot (`--peach`) only for warnings. No shadows, gradients or illustrations (a hatch pattern marks closed or editing cells).
+- One meaning per colour: **light green bar** = hours the organiser opened (Create), **green bar with a dark-green left edge** = time someone marked free (Availability), **hatched grey** = outside the organiser's hours.
+- Organiser pages show a 3-step bar (Create event → Share link → Results); the participant's Availability page shows no step bar.
+- App name and logo: **sTUDi** (lowercase s and i around TUD in `--accent`, with a blinking terminal caret that stops for reduced motion). No placeholder images next to the logo or names.
+- Coder look with two monospace fonts, both open source (OFL) and bundled with `@fontsource`: **JetBrains Mono** (bold) for the logo and page titles, **Cascadia Code** for section titles and everything else. Page titles 32–48 px, text 14 / 16 px.
+- Organiser steps are plain tabs (`01 Create event`, `02 Share link`, `03 Results`); only the current one is underlined.
+- Few lines: no row lines inside time bars, faint row lines elsewhere, no tinted bands inside the calendar or grids.
+- Near-square corners: one `--radius` (2 px) for every box, button, chip and step number. Buttons 40 px high. Primary = `--accent` fill + light text, secondary = paper + border, tertiary = underlined text.
+- Layout keeps working with browser zoom (Ctrl + / Ctrl −) from 67 % to 200 %: no sideways page scroll; wide grids scroll inside their own box.
+- Spacing on an 8 px grid. No frame around the page or around whole sections: content sits on the page ground. Frames only mark separate objects: the calendar, the time grids, inputs, the two link cards on Share and the Results cards. The event line (title, dates, duration, time zone) is plain text. Tinted boxes mark the hours bar, warnings (private link) and the nearest-time card.
+- Create's top row has three aligned fields: Event title, Session duration and Time zone.
+- Text is short: instructions and warnings only, no slogans or encouragement lines.
 - Time unit is **15 minutes** everywhere (`SLOT_MINUTES` in `src/planner.ts`): durations 15–1440 min in 15-min steps, survey window in 15-min steps, one grid row per 15 min.
-- Accessibility: contrast at least 4.5:1, visible black focus outline, all controls reachable by keyboard.
+- Accessibility: text contrast at least 4.5:1 and control borders at least 3:1 (ratios are noted next to each token), visible green focus outline, all controls reachable by keyboard, never colour alone (hatching, labels, check marks).
 
 ## Project structure
 

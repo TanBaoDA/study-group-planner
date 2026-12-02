@@ -249,6 +249,16 @@ test("dragging in the scrolling calendar selects a rectangle of days, across mon
   assert.equal(shiftDate("2027-01-01", -1), "2026-12-31");
 });
 
+test("dragging the calendar into Sunday keeps Monday-first weeks", () => {
+  // Tue 8 Sept to Sun 20 Sept: Tue to Sun of both weeks, not Sun to Tue.
+  assert.deepEqual(datesInRectangle("2026-09-08", "2026-09-20"), [
+    "2026-09-08", "2026-09-09", "2026-09-10", "2026-09-11", "2026-09-12", "2026-09-13",
+    "2026-09-15", "2026-09-16", "2026-09-17", "2026-09-18", "2026-09-19", "2026-09-20",
+  ]);
+  // Sun 6 Sept to Mon 7 Sept: two weeks, the whole row between them.
+  assert.equal(datesInRectangle("2026-09-06", "2026-09-07").length, 14);
+});
+
 test("the calendar scrolls by itself only near its edges while dragging", () => {
   assert.equal(edgeScrollSpeed(200, 0, 400), 0);
   assert.ok(edgeScrollSpeed(5, 0, 400) < 0);
