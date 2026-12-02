@@ -16,6 +16,38 @@ export const DEFAULT_DATES = [
   "2026-09-30",
 ];
 
+/**
+ * Is this quarter-hour open for meeting on this date? `open` holds the organiser's
+ * open slots per date; without it, the daily window from start to end applies.
+ */
+export function isOpenSlot(
+  date: string,
+  slot: number,
+  start: number,
+  end: number,
+  open?: Availability,
+) {
+  if (open) return (open[date] || []).includes(slot);
+  return slot * SLOT_MINUTES >= start && slot * SLOT_MINUTES < end;
+}
+
+/** Longest run of open time on a date, in minutes. */
+export function longestOpenMinutes(slots: number[]) {
+  const sorted = [...new Set(slots)].sort((a, b) => a - b);
+  let best = 0;
+  let run = 0;
+  sorted.forEach((slot, i) => {
+    run = i > 0 && slot === sorted[i - 1] + 1 ? run + 1 : 1;
+    best = Math.max(best, run);
+  });
+  return best * SLOT_MINUTES;
+}
+
+/** Dates whose open times have no single stretch long enough for the session. */
+export function datesTooShort(dates: string[], duration: number, open: Availability) {
+  return dates.filter((date) => longestOpenMinutes(open[date] || []) < duration);
+}
+
 export function timeLabel(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
 }
@@ -62,14 +94,12 @@ export function availabilityRanges(
   dates: string[],
   start = 0,
   end = 1440,
+  open?: Availability,
 ) {
   return dates.flatMap((date) => {
     const slots = [
       ...new Set(
-        (availability[date] || []).filter((slot) => {
-          const minutes = slot * SLOT_MINUTES;
-          return minutes >= start && minutes < end;
-        }),
+        (availability[date] || []).filter((slot) => isOpenSlot(date, slot, start, end, open)),
       ),
     ].sort((a, b) => a - b);
     if (!slots.length) return [];
@@ -127,6 +157,7 @@ export function findMatches(
   duration: number,
   start: number,
   end: number,
+  open?: Availability,
 ): Match[] {
   if (
     !responses.length ||
@@ -137,10 +168,13 @@ export function findMatches(
   )
     return [];
   const matches: Match[] = [];
+  const from = open ? 0 : start;
+  const to = open ? 1440 : end;
   for (const date of dates) {
-    for (let candidate = start; candidate + duration <= end; candidate += SLOT_MINUTES) {
+    for (let candidate = from; candidate + duration <= to; candidate += SLOT_MINUTES) {
       const slots = slotsBetween(candidate, candidate + duration);
       if (
+        slots.every((slot) => isOpenSlot(date, slot, start, end, open)) &&
         responses.every((person) =>
           slots.every((slot) => (person.availability[date] || []).includes(slot)),
         )
@@ -163,16 +197,17 @@ export function findEarliestSharedTime(
   dates: string[],
   start: number,
   end: number,
+  open?: Availability,
 ): Match | null {
   if (!responses.length) return null;
-  const firstSlot = Math.ceil(start / SLOT_MINUTES);
-  const lastSlot = Math.floor(end / SLOT_MINUTES);
+  const firstSlot = open ? 0 : Math.ceil(start / SLOT_MINUTES);
+  const lastSlot = open ? 1440 / SLOT_MINUTES : Math.floor(end / SLOT_MINUTES);
   for (const date of [...dates].sort()) {
     let blockStart: number | null = null;
     for (let slot = firstSlot; slot < lastSlot; slot++) {
-      const everyoneFree = responses.every((person) =>
-        (person.availability[date] || []).includes(slot),
-      );
+      const everyoneFree =
+        isOpenSlot(date, slot, start, end, open) &&
+        responses.every((person) => (person.availability[date] || []).includes(slot));
       if (everyoneFree && blockStart === null) blockStart = slot;
       if (!everyoneFree && blockStart !== null) {
         return { date, start: blockStart * SLOT_MINUTES, end: slot * SLOT_MINUTES };
@@ -190,13 +225,12 @@ export function countSlots(
   dates: string[],
   start: number,
   end: number,
+  open?: Availability,
 ) {
   return dates.reduce(
     (total, date) =>
       total +
-      (availability[date] || []).filter(
-        (slot) => slot * SLOT_MINUTES >= start && slot * SLOT_MINUTES < end,
-      ).length,
+      (availability[date] || []).filter((slot) => isOpenSlot(date, slot, start, end, open)).length,
     0,
   );
 }

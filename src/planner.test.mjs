@@ -12,6 +12,8 @@ const {
   availabilityRanges,
   findMatches,
   findEarliestSharedTime,
+  datesTooShort,
+  longestOpenMinutes,
   slotsBetween,
   countSlots,
   timeLabel,
@@ -169,4 +171,41 @@ test("earliest shared time is cut to the survey window and is null when nobody o
   ];
   assert.equal(findEarliestSharedTime(apart, [day], 480, 1320), null);
   assert.equal(findEarliestSharedTime([], DEFAULT_DATES, 0, 1440), null);
+});
+
+test("organiser's open times: dates are searched only inside their open slots", () => {
+  const first = DEFAULT_DATES[0];
+  const all = slotsBetween(0, 1440);
+  const responses = [{ id: "a", availability: { [first]: all, [day]: all } }];
+  // First date open 09:00–10:00 and 14:00–16:00; second date closed all day.
+  const open = { [first]: [...slotsBetween(540, 600), ...slotsBetween(840, 960)], [day]: [] };
+  assert.deepEqual(
+    findMatches(responses, [first, day], 60, 480, 1320, open).map((m) => m.start),
+    [540, 840, 855, 870, 885, 900],
+  );
+  assert.deepEqual(findEarliestSharedTime(responses, [first, day], 480, 1320, open), {
+    date: first,
+    start: 540,
+    end: 600,
+  });
+  assert.equal(countSlots(responses[0].availability, [first, day], 480, 1320, open), 12);
+  assert.deepEqual(availabilityRanges(responses[0].availability, [first], 0, 1440, open), [
+    {
+      date: first,
+      ranges: [
+        { start: 540, end: 600 },
+        { start: 840, end: 960 },
+      ],
+    },
+  ]);
+});
+
+test("a date is too short when no single open stretch fits the session", () => {
+  const open = {
+    a: [...slotsBetween(540, 600), ...slotsBetween(840, 900)],
+    b: slotsBetween(0, 120),
+  };
+  assert.equal(longestOpenMinutes(open.a), 60);
+  assert.deepEqual(datesTooShort(["a", "b", "c"], 90, open), ["a", "c"]);
+  assert.deepEqual(datesTooShort(["a", "b"], 60, open), []);
 });

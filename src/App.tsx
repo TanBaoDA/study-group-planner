@@ -7,6 +7,7 @@ import {
   availabilityRanges,
   countSlots,
   dateLabel,
+  datesTooShort,
   exampleResponses,
   findEarliestSharedTime,
   findMatches,
@@ -226,6 +227,169 @@ function MonthPicker({
   );
 }
 
+/** Accepts "17", "1730", "17:30" or "24:00"; returns minutes on a 15-minute step, or null. */
+function parseLooseTime(raw: string): number | null {
+  const m = raw.trim().match(/^(\d{1,2})(?::?(\d{2}))?$/);
+  if (!m) return null;
+  const minutes = Number(m[1]) * 60 + Number(m[2] || 0);
+  if (Number(m[2] || 0) > 59 || minutes > 1440 || minutes % SLOT_MINUTES !== 0) return null;
+  return minutes;
+}
+
+function TimeStepper({
+  id,
+  label,
+  value,
+  onChange,
+  min,
+  max,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  min: number;
+  max: number;
+}) {
+  const [draft, setDraft] = useState(timeLabel(value));
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    setDraft(timeLabel(value));
+    setError(false);
+  }, [value]);
+  const commit = () => {
+    const minutes = parseLooseTime(draft);
+    if (minutes === null || minutes < min || minutes > max) {
+      setError(true);
+      return;
+    }
+    setError(false);
+    onChange(minutes);
+    setDraft(timeLabel(minutes));
+  };
+  return (
+    <div className={`time-stepper ${error ? "has-error" : ""}`}>
+      <label htmlFor={id}>{label}</label>
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={`${label} 15 minutes earlier`}
+        disabled={value - SLOT_MINUTES < min}
+        onClick={() => onChange(value - SLOT_MINUTES)}
+      >
+        <Icon name="minus" size={14} />
+      </button>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        autoComplete="off"
+        value={draft}
+        aria-invalid={error}
+        onFocus={(e) => e.target.select()}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setError(false);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit();
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="icon-btn"
+        aria-label={`${label} 15 minutes later`}
+        disabled={value + SLOT_MINUTES > max}
+        onClick={() => onChange(value + SLOT_MINUTES)}
+      >
+        <Icon name="plus" size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** Small pop-over under a date heading to type that date's open times. */
+function DayTimeEditor({
+  date,
+  initial,
+  alignRight,
+  onSet,
+  onDefault,
+  onClose,
+}: {
+  date: string;
+  initial: { start: number; end: number };
+  alignRight: boolean;
+  onSet: (start: number, end: number) => void;
+  onDefault: () => void;
+  onClose: () => void;
+}) {
+  const [start, setStart] = useState(initial.start);
+  const [end, setEnd] = useState(initial.end);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.querySelector("input")?.focus();
+  }, []);
+  const name = dateLabel(date, { weekday: "short", day: "numeric", month: "short" });
+  return (
+    <div
+      ref={ref}
+      className={`day-editor ${alignRight ? "align-right" : ""}`}
+      role="dialog"
+      aria-label={`Open times for ${name}`}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+        if (e.key === "Enter") {
+          // Read both fields as typed, so "17 Tab 22 Enter" works in one go.
+          const [from, to] = [...(ref.current?.querySelectorAll("input") ?? [])].map((input) =>
+            parseLooseTime(input.value),
+          );
+          if (from !== null && to !== null && from !== undefined && to !== undefined && to > from) {
+            onSet(from, to);
+          }
+        }
+      }}
+    >
+      <strong>{name}</strong>
+      <TimeStepper
+        id={`editor-start-${date}`}
+        label="From"
+        value={start}
+        min={0}
+        max={1425}
+        onChange={(v) => {
+          setStart(v);
+          if (end <= v) setEnd(v + SLOT_MINUTES);
+        }}
+      />
+      <TimeStepper
+        id={`editor-end-${date}`}
+        label="To"
+        value={end}
+        min={start + SLOT_MINUTES}
+        max={1440}
+        onChange={setEnd}
+      />
+      <div className="day-editor-actions">
+        <Button onClick={() => onSet(start, end)} disabled={end <= start}>
+          Set times
+        </Button>
+        <Button variant="text" onClick={onDefault}>
+          Use default
+        </Button>
+        <Button variant="text" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function AvailabilityCalendar({
   dates,
   start,
@@ -234,6 +398,13 @@ function AvailabilityCalendar({
   onChange,
   readOnly = false,
   disabled = false,
+  open,
+  scrollTo = 720,
+  onEditDate,
+  renderEditor,
+  dateNote,
+  onBlockDoubleClick,
+  labels,
 }: {
   dates: string[];
   start: number;
@@ -242,8 +413,18 @@ function AvailabilityCalendar({
   onChange?: (value: Availability) => void;
   readOnly?: boolean;
   disabled?: boolean;
+  /** Organiser's open slots per date; other cells are closed (grey, not selectable). */
+  open?: Availability;
+  /** Time (minutes) to scroll to when the grid opens. */
+  scrollTo?: number;
+  onEditDate?: (date: string) => void;
+  renderEditor?: (date: string, index: number) => ReactNode;
+  dateNote?: (date: string) => string | null;
+  onBlockDoubleClick?: (date: string, slot: number) => void;
+  labels?: { selected: string; empty: string; hint: string };
 }) {
   const [page, setPage] = useState(0);
+  const isOpen = (date: string, slot: number) => !open || (open[date] || []).includes(slot);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     date: string;
@@ -263,9 +444,9 @@ function AvailabilityCalendar({
       const rowHeight =
         Number.parseFloat(getComputedStyle(scrollRef.current).getPropertyValue("--slot-height")) ||
         42;
-      scrollRef.current.scrollTop = Math.max(0, ((720 - start) / SLOT_MINUTES) * rowHeight);
+      scrollRef.current.scrollTop = Math.max(0, ((scrollTo - start) / SLOT_MINUTES) * rowHeight);
     }
-  }, [start]);
+  }, [start, scrollTo]);
   useEffect(() => {
     const stop = () => {
       drag.current = null;
@@ -291,8 +472,8 @@ function AvailabilityCalendar({
     for (const currentDate of dates.slice(Math.min(from, to), Math.max(from, to) + 1)) {
       const slots = new Set(state.original[currentDate] || []);
       for (let s = lo; s <= hi; s++) {
-        if (state.selecting) slots.add(s);
-        else slots.delete(s);
+        if (state.selecting && isOpen(currentDate, s)) slots.add(s);
+        else if (!state.selecting) slots.delete(s);
       }
       next[currentDate] = [...slots].sort((a, b) => a - b);
     }
@@ -361,15 +542,35 @@ function AvailabilityCalendar({
           <div className="calendar-corner">
             <span>Time</span>
           </div>
-          {visibleDates.map((date) => (
-            <div className="date-heading" key={date}>
-              <span>{dateLabel(date, { weekday: "short" })}</span>
-              <strong>
-                {dateLabel(date, { day: "numeric" })}
-                <small>{dateLabel(date, { month: "short" })}</small>
-              </strong>
-            </div>
-          ))}
+          {visibleDates.map((date, index) => {
+            const note = dateNote?.(date);
+            return (
+              <div
+                className={`date-heading ${onEditDate ? "editable" : ""}`}
+                key={date}
+                onDoubleClick={onEditDate ? () => onEditDate(date) : undefined}
+                title={onEditDate ? "Double-click to type the times for this date" : undefined}
+              >
+                <span>{dateLabel(date, { weekday: "short" })}</span>
+                <strong>
+                  {dateLabel(date, { day: "numeric" })}
+                  <small>{dateLabel(date, { month: "short" })}</small>
+                </strong>
+                {note && <em className="date-note">{note}</em>}
+                {onEditDate && (
+                  <button
+                    type="button"
+                    className="date-edit"
+                    aria-label={`Type times for ${dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}`}
+                    onClick={() => onEditDate(date)}
+                  >
+                    <Icon name="pencil" size={13} />
+                  </button>
+                )}
+                {renderEditor?.(date, index)}
+              </div>
+            );
+          })}
           {Array.from({ length: 7 - visibleDates.length }, (_, index) => (
             <div
               key={`empty-heading-${index}`}
@@ -386,6 +587,8 @@ function AvailabilityCalendar({
               value={value}
               readOnly={readOnly}
               disabled={disabled}
+              isOpen={isOpen}
+              onBlockDoubleClick={onBlockDoubleClick}
               onPointerStart={(date) => {
                 drag.current = {
                   date,
@@ -413,15 +616,24 @@ function AvailabilityCalendar({
         <div>
           <span>
             <i className="legend-box selected" />
-            {readOnly ? "Available" : "Your availability"}
+            {labels?.selected ?? (readOnly ? "Available" : "Your availability")}
           </span>
           <span>
             <i className="legend-box" />
-            Not selected
+            {labels?.empty ?? "Not selected"}
           </span>
+          {open && (
+            <span>
+              <i className="legend-box closed" />
+              Outside the organiser's times
+            </span>
+          )}
         </div>
         <span>
-          {readOnly ? "Read-only availability" : "Click or drag across dates and times to select"}
+          {labels?.hint ??
+            (readOnly
+              ? "Read-only availability"
+              : "Click or drag across dates and times to select")}
         </span>
       </div>
     </div>
@@ -435,6 +647,8 @@ function CalendarRow({
   value,
   readOnly,
   disabled,
+  isOpen,
+  onBlockDoubleClick,
   onPointerStart,
   onToggle,
 }: {
@@ -444,6 +658,8 @@ function CalendarRow({
   value: Availability;
   readOnly: boolean;
   disabled: boolean;
+  isOpen: (date: string, slot: number) => boolean;
+  onBlockDoubleClick?: (date: string, slot: number) => void;
   onPointerStart: (date: string) => void;
   onToggle: (date: string) => void;
 }) {
@@ -457,6 +673,17 @@ function CalendarRow({
         {isQuarterHour ? "" : timeLabel(minutes)}
       </div>
       {dates.map((date) => {
+        if (!isOpen(date, slot)) {
+          return (
+            <div
+              key={date}
+              className={`time-cell closed ${isQuarterHour ? "quarter-hour" : ""}`}
+              data-date={date}
+              data-slot={slot}
+              aria-label={`${dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}, ${timeLabel(minutes)}, outside the organiser's times`}
+            />
+          );
+        }
         const selected = (value[date] || []).includes(slot);
         const begins = selected && !(value[date] || []).includes(slot - 1);
         const ends = selected && !(value[date] || []).includes(slot + 1);
@@ -498,6 +725,7 @@ function CalendarRow({
             onClick={(e) => {
               if (e.detail === 0) onToggle(date);
             }}
+            onDoubleClick={onBlockDoubleClick ? () => onBlockDoubleClick(date, slot) : undefined}
           >
             {content}
           </button>
@@ -561,17 +789,68 @@ export default function App() {
   const [rangeEnd, setRangeEnd] = useState(900);
   const [rangeError, setRangeError] = useState("");
   const [rangeNotice, setRangeNotice] = useState("");
+  const [openOverrides, setOpenOverrides] = useState<Availability>({});
+  const [editingDate, setEditingDate] = useState<string | null>(null);
+  const [removedBlock, setRemovedBlock] = useState<{
+    date: string;
+    before: number[];
+    label: string;
+  } | null>(null);
   const windowStart = fullDay ? 0 : start;
   const windowEnd = fullDay ? 1440 : end;
-  const selectedSlots = countSlots(availability, dates, windowStart, windowEnd);
+  // The organiser's open times for every candidate date: the default daily times,
+  // unless the organiser painted or typed other times for that date.
+  const openTimes = useMemo<Availability>(() => {
+    const defaults = slotsBetween(windowStart, windowEnd);
+    return Object.fromEntries(dates.map((date) => [date, openOverrides[date] ?? defaults]));
+  }, [dates, openOverrides, windowStart, windowEnd]);
+  const allOpen = dates.flatMap((d) => openTimes[d]);
+  const gridStart = allOpen.length ? Math.min(...allOpen) * SLOT_MINUTES : windowStart;
+  const gridEnd = allOpen.length ? (Math.max(...allOpen) + 1) * SLOT_MINUTES : windowEnd;
+  const setDateOpen = (date: string, slots: number[]) =>
+    setOpenOverrides((current) => ({ ...current, [date]: [...slots].sort((a, b) => a - b) }));
+  const paintOpenTimes = (next: Availability) => {
+    setOpenOverrides((current) => {
+      const updated = { ...current };
+      for (const date of dates) {
+        if ((next[date] || []).join() !== (openTimes[date] || []).join()) {
+          updated[date] = next[date] || [];
+        }
+      }
+      return updated;
+    });
+  };
+  const removeOpenBlock = (date: string, slot: number) => {
+    const slots = openTimes[date] || [];
+    if (!slots.includes(slot)) return;
+    let first = slot;
+    let last = slot;
+    while (slots.includes(first - 1)) first--;
+    while (slots.includes(last + 1)) last++;
+    setDateOpen(
+      date,
+      slots.filter((s) => s < first || s > last),
+    );
+    setRemovedBlock({
+      date,
+      before: slots,
+      label: `${dateLabel(date, { weekday: "short", day: "numeric", month: "short" })} ${timeLabel(first * SLOT_MINUTES)}–${timeLabel((last + 1) * SLOT_MINUTES)}`,
+    });
+  };
+  useEffect(() => {
+    if (!removedBlock) return;
+    const timer = window.setTimeout(() => setRemovedBlock(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [removedBlock]);
+  const selectedSlots = countSlots(availability, dates, windowStart, windowEnd, openTimes);
   const currentStep = VIEWS.findIndex((v) => v.id === view);
   const matches = useMemo(
-    () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd),
-    [snapshot, dates, duration, windowStart, windowEnd],
+    () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd, openTimes),
+    [snapshot, dates, duration, windowStart, windowEnd, openTimes],
   );
   const nearest = useMemo(
-    () => findEarliestSharedTime(snapshot || [], dates, windowStart, windowEnd),
-    [snapshot, dates, windowStart, windowEnd],
+    () => findEarliestSharedTime(snapshot || [], dates, windowStart, windowEnd, openTimes),
+    [snapshot, dates, windowStart, windowEnd, openTimes],
   );
   const nearestMinutes = nearest ? nearest.end - nearest.start : 0;
   const displayedResponses = snapshot ?? responses;
@@ -605,8 +884,17 @@ export default function App() {
       setCreateError("Select at least one candidate date.");
       return;
     }
-    if (windowEnd <= windowStart || windowEnd - windowStart < duration) {
-      setCreateError("The daily survey window must be at least as long as your session.");
+    if (windowEnd <= windowStart) {
+      setCreateError("The default daily times must end after they start.");
+      return;
+    }
+    const short = datesTooShort(dates, duration, openTimes);
+    if (short.length) {
+      setCreateError(
+        `These dates have no open time long enough for your ${duration}-minute session: ${short
+          .map((d) => dateLabel(d, { weekday: "short", day: "numeric", month: "short" }))
+          .join(", ")}.`,
+      );
       return;
     }
     setCreateError("");
@@ -681,9 +969,7 @@ export default function App() {
     const cleanAvailability = Object.fromEntries(
       dates.map((date) => [
         date,
-        (availability[date] || []).filter(
-          (slot) => slot * SLOT_MINUTES >= windowStart && slot * SLOT_MINUTES < windowEnd,
-        ),
+        (availability[date] || []).filter((slot) => openTimes[date].includes(slot)),
       ]),
     );
     setResponses((current) => [
@@ -734,8 +1020,11 @@ export default function App() {
       setRangeError("Choose one of the candidate dates.");
       return;
     }
-    if (rangeStart < windowStart || rangeEnd > windowEnd || rangeEnd <= rangeStart) {
-      setRangeError("Choose an end after the start, within the survey window.");
+    if (
+      rangeEnd <= rangeStart ||
+      !slotsBetween(rangeStart, rangeEnd).every((s) => openTimes[rangeDate].includes(s))
+    ) {
+      setRangeError("Choose an end after the start, within the organiser's times for that date.");
       return;
     }
     const next = new Set([
@@ -846,7 +1135,7 @@ export default function App() {
                   />
                 </div>
                 <div className="survey-window">
-                  <div className="field-label">Daily survey window</div>
+                  <div className="field-label">Default daily times</div>
                   <div className="clock-fields">
                     <ClockTimeField
                       id="window-start"
@@ -868,7 +1157,7 @@ export default function App() {
                     />
                   </div>
                   <p id="survey-time-hint" className="field-note time-hint">
-                    24-hour time · 15-minute steps
+                    Every date starts with these times · 15-minute steps
                   </p>
                   {!fullDay && end <= start && (
                     <p className="control-error" role="alert">
@@ -891,13 +1180,85 @@ export default function App() {
               </div>
               <section className="dates-field">
                 <div className="dates-heading">
-                  <h2>Candidate dates</h2>
+                  <h2>Candidate dates and times</h2>
                 </div>
                 <p className="field-note">
-                  Select all the dates your group could meet. Click a day, or drag across several
-                  days.
+                  Pick dates in the calendar (click, or drag across days). Then adjust the open
+                  times for each date in the grid.
                 </p>
-                <MonthPicker dates={dates} onChange={setDates} />
+                <div className="dates-layout">
+                  <MonthPicker dates={dates} onChange={setDates} />
+                  <div className="open-times">
+                    {dates.length ? (
+                      <AvailabilityCalendar
+                        dates={dates}
+                        start={0}
+                        end={1440}
+                        scrollTo={windowStart}
+                        value={openTimes}
+                        onChange={paintOpenTimes}
+                        onEditDate={setEditingDate}
+                        onBlockDoubleClick={removeOpenBlock}
+                        dateNote={(date) =>
+                          datesTooShort([date], duration, openTimes).length
+                            ? `Under ${duration} min`
+                            : null
+                        }
+                        renderEditor={(date, index) =>
+                          editingDate === date ? (
+                            <DayTimeEditor
+                              date={date}
+                              alignRight={index >= 4}
+                              initial={
+                                openTimes[date].length
+                                  ? {
+                                      start: Math.min(...openTimes[date]) * SLOT_MINUTES,
+                                      end: (Math.max(...openTimes[date]) + 1) * SLOT_MINUTES,
+                                    }
+                                  : { start: windowStart, end: windowEnd }
+                              }
+                              onSet={(from, to) => {
+                                setDateOpen(date, slotsBetween(from, to));
+                                setEditingDate(null);
+                              }}
+                              onDefault={() => {
+                                setOpenOverrides((current) => {
+                                  const next = { ...current };
+                                  delete next[date];
+                                  return next;
+                                });
+                                setEditingDate(null);
+                              }}
+                              onClose={() => setEditingDate(null)}
+                            />
+                          ) : null
+                        }
+                        labels={{
+                          selected: "Open for meeting",
+                          empty: "Closed",
+                          hint: "Drag to open or close · Double-click a date to type times · Double-click a block to remove it",
+                        }}
+                      />
+                    ) : (
+                      <p className="field-note">Pick at least one date to set its times.</p>
+                    )}
+                    {removedBlock && (
+                      <div className="undo-toast" role="status">
+                        Removed {removedBlock.label}
+                        <button
+                          type="button"
+                          className="link-btn"
+                          onClick={() => {
+                            setDateOpen(removedBlock.date, removedBlock.before);
+                            setRemovedBlock(null);
+                          }}
+                        >
+                          Undo
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               </section>
             </div>
             {createError && (
@@ -1080,7 +1441,7 @@ export default function App() {
                       onChange={(e) => setRangeStart(Number(e.target.value))}
                     >
                       {times
-                        .filter((t) => t >= windowStart && t < windowEnd)
+                        .filter((t) => t >= gridStart && t < gridEnd)
                         .map((t) => (
                           <option value={t} key={t}>
                             {timeLabel(t)}
@@ -1096,7 +1457,7 @@ export default function App() {
                       onChange={(e) => setRangeEnd(Number(e.target.value))}
                     >
                       {times
-                        .filter((t) => t > windowStart && t <= windowEnd)
+                        .filter((t) => t > gridStart && t <= gridEnd)
                         .map((t) => (
                           <option value={t} key={t}>
                             {timeLabel(t)}
@@ -1124,8 +1485,9 @@ export default function App() {
             )}
             <AvailabilityCalendar
               dates={dates}
-              start={windowStart}
-              end={windowEnd}
+              start={gridStart}
+              end={gridEnd}
+              open={openTimes}
               value={availability}
               onChange={setSelection}
               disabled={saveState === "saved" || saveState === "saving"}
@@ -1402,6 +1764,7 @@ export default function App() {
                               dates,
                               windowStart,
                               windowEnd,
+                              openTimes,
                             );
                             return (
                               <section className="individual-person" key={person.id}>

@@ -2244,8 +2244,11 @@
   justify-self: start;
 }
 
-.dates-field .month-picker {
-  max-width: 640px;
+.dates-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
 }
 
 @media (max-width: 1050px) {
@@ -2255,5 +2258,160 @@
 
   .event-fields > :first-child {
     grid-column: 1 / -1;
+  }
+}
+
+/* Organiser's open times per date (Create event). */
+.open-times {
+  position: relative;
+  min-width: 0;
+}
+
+.open-times .time-grid {
+  grid-template-columns: 64px repeat(7, minmax(72px, 1fr)) !important;
+}
+
+.date-heading.editable {
+  user-select: none;
+  cursor: default;
+}
+
+.date-edit {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #666;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+}
+
+.date-edit:hover {
+  color: #000;
+  border-color: #ccc;
+  background: #fff;
+}
+
+.date-note {
+  color: #000;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.day-editor {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  padding: 12px;
+  gap: 8px;
+  color: #000;
+  border: 1px solid #000;
+  border-radius: 4px;
+  background: #fff;
+  text-align: left;
+}
+
+.day-editor.align-right {
+  right: 0;
+  left: auto;
+}
+
+.day-editor > strong {
+  font-size: 14px;
+}
+
+.time-stepper {
+  display: grid;
+  grid-template-columns: 40px 32px 1fr 32px;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.time-stepper .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.time-stepper input {
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  color: #000;
+  border: 1px solid #999;
+  border-radius: 4px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.time-stepper.has-error input {
+  border: 2px solid #000;
+}
+
+.day-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-editor-actions .btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+.undo-toast {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 12px;
+  gap: 12px;
+  color: #fff;
+  border-radius: 4px;
+  background: #000;
+  font-size: 14px;
+}
+
+.undo-toast .link-btn {
+  color: #fff;
+  font-weight: 700;
+}
+
+.link-btn {
+  padding: 2px 4px;
+  color: #000;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Availability grid: times outside the organiser's times for that date. */
+.time-cell.closed {
+  background: #e5e5e5;
+  cursor: not-allowed;
+}
+
+.legend-box.closed {
+  border-color: #ccc;
+  background: #e5e5e5;
+}
+
+@media (max-width: 1320px) {
+  .dates-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dates-layout .month-picker {
+    max-width: 480px;
   }
 }
