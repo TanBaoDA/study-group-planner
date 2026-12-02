@@ -11,7 +11,7 @@ importers:
       '@fontsource/cascadia-code':
         specifier: ^5.3.0
         version: 5.3.0
-      '@fontsource/space-mono':
+      '@fontsource/jetbrains-mono':
         specifier: ^5.3.0
         version: 5.3.0
       react:
@@ -63,8 +63,8 @@ packages:
   '@fontsource/cascadia-code@5.3.0':
     resolution: {integrity: sha512-XEGnkay3kCOAJXcrZqokezGlw1sATtpqOMOrBOuvYt6Bj6EaejU2BvO1q8AdWdNfDQ4AoYP/Zs30QRY5m9UEZw==}
 
-  '@fontsource/space-mono@5.3.0':
-    resolution: {integrity: sha512-FrpBMOVWn3PRdRHlrZWC55X3kZG/2BTH7SM5ZyS/bky3iKya2BturI5lk+t0RoDQL2JyHzURsVq/EisCsxpI5A==}
+  '@fontsource/jetbrains-mono@5.3.0':
+    resolution: {integrity: sha512-fqDfB5I9f1p1TV486aUgB9t8zP84P0O1FtQR5Ol9vjwPy+S+EIGlVYm1cvj2W5shcZMTg2nZFdVMoH5wFu8a1A==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -661,7 +661,7 @@ snapshots:
 
   '@fontsource/cascadia-code@5.3.0': {}
 
-  '@fontsource/space-mono@5.3.0': {}
+  '@fontsource/jetbrains-mono@5.3.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
