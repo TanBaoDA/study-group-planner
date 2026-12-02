@@ -1139,6 +1139,9 @@ const VIEWS: { id: View; label: string }[] = [
 
 export default function App() {
   const initialView = new URLSearchParams(window.location.search).get("view") as View;
+  // Prototype helpers (example data, demo scenarios) only show with ?demo=1, for user tests and
+  // presentations. Shared links never carry it, so participants see the clean page.
+  const [demoMode] = useState(() => new URLSearchParams(window.location.search).has("demo"));
   const [view, setView] = useState<View>(
     VIEWS.some((v) => v.id === initialView) ? initialView : "create",
   );
@@ -2122,11 +2125,11 @@ export default function App() {
                     "Not saved"
                   ) : saveState === "saving" ? (
                     "Saving…"
-                  ) : (
+                  ) : demoMode ? (
                     <button className="inline-link" onClick={useExample}>
                       Try example availability
                     </button>
-                  )}
+                  ) : null}
                 </span>
               </div>
               <Button onClick={() => void submitAvailability()} disabled={saveState === "saving"}>
@@ -2433,68 +2436,70 @@ export default function App() {
           </div>
         )}
       </main>
-      <div className="prototype-tools">
-        <span className="prototype-disclaimer">
-          Interactive prototype · Changes stay in this session
-        </span>
-        <button
-          className="demo-toggle"
-          disabled={busy}
-          onClick={() => setDemoOpen(!demoOpen)}
-          aria-expanded={demoOpen}
-        >
-          Prototype examples
-          <Icon name="chevron" size={15} />
-        </button>
-        {demoOpen && !busy && (
-          <div className="demo-popover">
-            <button onClick={loadRecovery}>90 → 60 min recovery example</button>
-            <button
-              onClick={() => {
-                setAvailability({});
-                setName("");
-                setSaveState("idle");
-                setSaveError("");
-                setDemoOpen(false);
-                navigate("availability");
-              }}
-            >
-              Empty availability
-            </button>
-            <button
-              onClick={() => {
-                useExample();
-                setFailSave(true);
-                setDemoOpen(false);
-                navigate("availability");
-              }}
-            >
-              Try a save error
-            </button>
-            <button
-              onClick={() => {
-                setResponses([]);
-                setSnapshot(null);
-                setResultsError(false);
-                setDemoOpen(false);
-                navigate("results");
-              }}
-            >
-              No submitted responses
-            </button>
-            <button
-              onClick={() => {
-                setFailResults(true);
-                setDemoOpen(false);
-                navigate("results");
-              }}
-            >
-              Try a results error
-            </button>
-            <p>Synthetic data · Session-only changes</p>
-          </div>
-        )}
-      </div>
+      {demoMode && (
+        <div className="prototype-tools">
+          <span className="prototype-disclaimer">
+            Interactive prototype · Changes stay in this session
+          </span>
+          <button
+            className="demo-toggle"
+            disabled={busy}
+            onClick={() => setDemoOpen(!demoOpen)}
+            aria-expanded={demoOpen}
+          >
+            Prototype examples
+            <Icon name="chevron" size={15} />
+          </button>
+          {demoOpen && !busy && (
+            <div className="demo-popover">
+              <button onClick={loadRecovery}>90 → 60 min recovery example</button>
+              <button
+                onClick={() => {
+                  setAvailability({});
+                  setName("");
+                  setSaveState("idle");
+                  setSaveError("");
+                  setDemoOpen(false);
+                  navigate("availability");
+                }}
+              >
+                Empty availability
+              </button>
+              <button
+                onClick={() => {
+                  useExample();
+                  setFailSave(true);
+                  setDemoOpen(false);
+                  navigate("availability");
+                }}
+              >
+                Try a save error
+              </button>
+              <button
+                onClick={() => {
+                  setResponses([]);
+                  setSnapshot(null);
+                  setResultsError(false);
+                  setDemoOpen(false);
+                  navigate("results");
+                }}
+              >
+                No submitted responses
+              </button>
+              <button
+                onClick={() => {
+                  setFailResults(true);
+                  setDemoOpen(false);
+                  navigate("results");
+                }}
+              >
+                Try a results error
+              </button>
+              <p>Synthetic data · Session-only changes</p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

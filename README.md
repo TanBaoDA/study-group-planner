@@ -28,7 +28,7 @@ Other scripts:
 | `pnpm test` | Run the 11 unit tests for the matching logic (`src/planner.test.mjs`) |
 | `pnpm typecheck` | TypeScript check |
 
-Open a specific screen directly with `?view=create`, `?view=share`, `?view=availability` or `?view=results`.
+Open a specific screen directly with `?view=create`, `?view=share`, `?view=availability` or `?view=results`; add `&demo=1` for the prototype helpers (hidden otherwise, and never in shared links).
 
 ## What the prototype does
 
@@ -42,7 +42,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
    - After **Submit availability**, a confirmation page shows a short summary of what was sent (total time and the times per date) with "Change my times".
 4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. Opening Results fetches the responses automatically, and the top card shows the **nearest time everyone is free**, the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
 
-The "Prototype examples" menu (bottom right) loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
+Add `demo=1` to the URL (for example `?view=results&demo=1`) for prototype helpers: "Try example availability" and the "Prototype examples" menu (bottom right), which loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
 
 **Prototype limits:** no backend and no accounts. All state lives in memory and resets on reload; respondents are synthetic examples.
 
