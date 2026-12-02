@@ -860,6 +860,14 @@ function CalendarRow({
   );
 }
 
+// The organiser's steps. Availability is the participant's page (and optional for the organiser),
+// so it has no step in this bar.
+const ORGANISER_STEPS: { id: View; label: string }[] = [
+  { id: "create", label: "Create event" },
+  { id: "share", label: "Share link" },
+  { id: "results", label: "Results" },
+];
+
 const VIEWS: { id: View; label: string }[] = [
   { id: "create", label: "Create event" },
   { id: "share", label: "Share event" },
@@ -898,7 +906,6 @@ export default function App() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [resultsError, setResultsError] = useState(false);
   const [individualOpen, setIndividualOpen] = useState(false);
-  const [nearestOpen, setNearestOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
   const [failSave, setFailSave] = useState(false);
   const [failResults, setFailResults] = useState(false);
@@ -1072,7 +1079,8 @@ export default function App() {
     );
   const editingDates = editing ? (editing.all ? dates : editing.blocks.map((b) => b.date)) : [];
   const selectedSlots = countSlots(availability, dates, windowStart, windowEnd, openTimes);
-  const currentStep = VIEWS.findIndex((v) => v.id === view);
+  const isParticipant = view === "availability";
+  const currentStep = ORGANISER_STEPS.findIndex((v) => v.id === view);
   const matches = useMemo(
     () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd, openTimes),
     [snapshot, dates, duration, windowStart, windowEnd, openTimes],
@@ -1226,6 +1234,13 @@ export default function App() {
       }),
     );
   };
+  // Open Results with the answer already there: fetch responses once on arrival.
+  useEffect(() => {
+    if (view === "results" && !snapshot && !loadingResults && !resultsError && responses.length) {
+      void requestResults();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
   const loadRecovery = () => {
     const data = exampleResponses(dates);
     setResponses(data);
@@ -1301,11 +1316,12 @@ export default function App() {
         </div>
       </header>
       <main className={`planner-box view-${view}`}>
+        {!isParticipant && (
         <nav className="step-nav" aria-label="Planning steps">
-          {VIEWS.map((item, i) => (
+          {ORGANISER_STEPS.map((item, i) => (
             <button
               key={item.id}
-              className={`step-item ${view === item.id ? "active" : ""}`}
+              className={`step-item ${view === item.id ? "active" : ""} ${created && i < currentStep ? "done" : ""}`}
               onClick={() => navigate(item.id)}
               aria-current={view === item.id ? "step" : undefined}
             >
@@ -1316,11 +1332,14 @@ export default function App() {
             </button>
           ))}
         </nav>
+        )}
         <div className="page-heading">
           <div>
-            <p className="page-kicker">
-              STEP {currentStep + 1} OF 4 <span>·</span> THE STUDY PLAN
-            </p>
+            {!isParticipant && (
+              <p className="page-kicker">
+                STEP {currentStep + 1} OF {ORGANISER_STEPS.length} <span>·</span> THE STUDY PLAN
+              </p>
+            )}
             <h1>{pageTitles[view]}</h1>
             <p className="page-hint">{pageHints[view]}</p>
           </div>
@@ -1641,10 +1660,15 @@ export default function App() {
             )}
             <div className="action-footer">
               <span className="demo-note">Demo links do not store or protect data.</span>
-              <Button variant="secondary" onClick={() => navigate("availability")}>
-                Enter availability
-                <Icon name="arrow" size={18} />
-              </Button>
+              <div className="footer-actions">
+                <Button variant="text" onClick={() => navigate("availability")}>
+                  Add my own times
+                </Button>
+                <Button variant="secondary" onClick={() => navigate("results")}>
+                  Go to results
+                  <Icon name="arrow" size={18} />
+                </Button>
+              </div>
             </div>
           </div>
         )}
@@ -1829,6 +1853,59 @@ export default function App() {
             <EventSummary title={title} dates={dates} duration={duration} />
             <div className="results-layout">
               <div className="results-main">
+                {(snapshot || loadingResults) && !resultsError && (
+                  <section className="nearest-panel" aria-label="Nearest time everyone is free">
+                    <div className="nearest-heading">
+                      <div>
+                        <p className="nearest-kicker">Nearest time everyone is free</p>
+                        <p>The earliest moment on your dates when all respondents are available.</p>
+                      </div>
+                    </div>
+                    {loadingResults && (
+                      <p className="nearest-loading" role="status">
+                        <span className="spinner" />
+                        Finding the earliest time…
+                      </p>
+                    )}
+                    {snapshot && !loadingResults && (
+                      <div className="nearest-result" role="status">
+                        {nearest ? (
+                          <>
+                            <strong className="nearest-time">
+                              {dateLabel(nearest.date, {
+                                weekday: "long",
+                                day: "numeric",
+                                month: "long",
+                              })}
+                              , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
+                            </strong>
+                            {nearestMinutes < duration && (
+                              <Button
+                                variant="text"
+                                onClick={() => {
+                                  setDuration(nearestMinutes);
+                                  setDurationValid(true);
+                                  setDurationControlKey((key) => key + 1);
+                                }}
+                              >
+                                Use {nearestMinutes} minutes instead
+                              </Button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <strong className="nearest-time">None</strong>
+                            <p>
+                              {snapshot.length
+                                ? `There is no time when all ${snapshot.length} respondents are free.`
+                                : "No submitted responses yet."}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                )}
                 <section className="results-paper">
                   <div className="results-paper-heading">
                     <h2>Shared study times</h2>
@@ -1948,67 +2025,6 @@ export default function App() {
                     <div className="refresh-notice">
                       <Icon name="refresh" size={18} />
                       Responses changed. Click “Update results” to refresh.
-                    </div>
-                  )}
-                </section>
-                <section className="nearest-panel">
-                  <div className="nearest-heading">
-                    <div>
-                      <h2>Nearest time everyone is free</h2>
-                      <p>The earliest moment on your dates when all respondents are available.</p>
-                    </div>
-                    <Button
-                      variant="secondary"
-                      aria-expanded={nearestOpen}
-                      disabled={loadingResults || (!snapshot && !responses.length)}
-                      onClick={async () => {
-                        if (nearestOpen) {
-                          setNearestOpen(false);
-                          return;
-                        }
-                        if (!snapshot) await requestResults();
-                        setNearestOpen(true);
-                      }}
-                    >
-                      <Icon name="clock" size={18} />
-                      {nearestOpen ? "Hide nearest time" : "Show nearest time"}
-                    </Button>
-                  </div>
-                  {nearestOpen && snapshot && !loadingResults && (
-                    <div className="nearest-result" role="status">
-                      {nearest ? (
-                        <>
-                          <strong>
-                            {dateLabel(nearest.date, {
-                              weekday: "long",
-                              day: "numeric",
-                              month: "long",
-                            })}
-                            , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
-                          </strong>
-                          {nearestMinutes < duration && (
-                            <Button
-                              variant="text"
-                              onClick={() => {
-                                setDuration(nearestMinutes);
-                                setDurationValid(true);
-                                setDurationControlKey((key) => key + 1);
-                              }}
-                            >
-                              Use {nearestMinutes} minutes instead
-                            </Button>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <strong>None</strong>
-                          <p>
-                            {snapshot.length
-                              ? `There is no time when all ${snapshot.length} respondents are free.`
-                              : "No submitted responses yet."}
-                          </p>
-                        </>
-                      )}
                     </div>
                   )}
                 </section>
