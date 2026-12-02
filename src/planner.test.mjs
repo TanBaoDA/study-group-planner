@@ -20,6 +20,7 @@ const {
   durationError,
   durationDescription,
   parseClockTime,
+  roundClockTime,
 } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 const day = DEFAULT_DATES[1];
 
@@ -208,4 +209,21 @@ test("a date is too short when no single open stretch fits the session", () => {
   assert.equal(longestOpenMinutes(open.a), 60);
   assert.deepEqual(datesTooShort(["a", "b", "c"], 90, open), ["a", "c"]);
   assert.deepEqual(datesTooShort(["a", "b"], 60, open), []);
+});
+
+test("typed times are rounded to the nearest quarter-hour", () => {
+  assert.equal(roundClockTime("17:07"), 1020);
+  assert.equal(roundClockTime("17:08"), 1035);
+  assert.equal(roundClockTime("17"), 1020);
+  assert.equal(roundClockTime("930"), 570);
+  assert.equal(roundClockTime("1753"), 1080);
+  assert.equal(roundClockTime("17.20"), 1035);
+  assert.equal(roundClockTime("17h52"), 1065);
+  assert.equal(roundClockTime("8:00"), 480);
+  assert.equal(roundClockTime("23:55", true), 1440);
+  assert.equal(roundClockTime("23:55"), 1425);
+  assert.equal(roundClockTime("24:00", true), 1440);
+  for (const value of ["", "abc", "25:00", "17:60", "24:30", "1:2:3"]) {
+    assert.equal(roundClockTime(value, true), null, value);
+  }
 });

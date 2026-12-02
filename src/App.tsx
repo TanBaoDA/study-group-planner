@@ -8,6 +8,7 @@ import {
   countSlots,
   dateLabel,
   datesTooShort,
+  roundClockTime,
   exampleResponses,
   findEarliestSharedTime,
   findMatches,
@@ -227,15 +228,6 @@ function MonthPicker({
   );
 }
 
-/** Accepts "17", "1730", "17:30" or "24:00"; returns minutes on a 15-minute step, or null. */
-function parseLooseTime(raw: string): number | null {
-  const m = raw.trim().match(/^(\d{1,2})(?::?(\d{2}))?$/);
-  if (!m) return null;
-  const minutes = Number(m[1]) * 60 + Number(m[2] || 0);
-  if (Number(m[2] || 0) > 59 || minutes > 1440 || minutes % SLOT_MINUTES !== 0) return null;
-  return minutes;
-}
-
 function TimeStepper({
   id,
   label,
@@ -253,17 +245,21 @@ function TimeStepper({
 }) {
   const [draft, setDraft] = useState(timeLabel(value));
   const [error, setError] = useState(false);
+  const [note, setNote] = useState("");
   useEffect(() => {
     setDraft(timeLabel(value));
     setError(false);
   }, [value]);
   const commit = () => {
-    const minutes = parseLooseTime(draft);
-    if (minutes === null || minutes < min || minutes > max) {
+    const typed = roundClockTime(draft, true);
+    if (typed === null) {
       setError(true);
       return;
     }
+    // Round to the nearest quarter-hour and keep it inside the allowed range.
+    const minutes = Math.min(max, Math.max(min, typed));
     setError(false);
+    setNote(draft.trim() !== timeLabel(minutes) ? `Set to ${timeLabel(minutes)}` : "");
     onChange(minutes);
     setDraft(timeLabel(minutes));
   };
@@ -290,12 +286,19 @@ function TimeStepper({
         onChange={(e) => {
           setDraft(e.target.value);
           setError(false);
+          setNote("");
         }}
         onBlur={commit}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();
             commit();
+          }
+          // Arrow keys step by 15 minutes, like the −/+ buttons.
+          if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+            e.preventDefault();
+            const next = value + (e.key === "ArrowUp" ? SLOT_MINUTES : -SLOT_MINUTES);
+            if (next >= min && next <= max) onChange(next);
           }
         }}
       />
@@ -308,6 +311,11 @@ function TimeStepper({
       >
         <Icon name="plus" size={14} />
       </button>
+      {(error || note) && (
+        <p className="stepper-note" role={error ? "alert" : "status"}>
+          {error ? "Type a time such as 17, 1730 or 17:30." : note}
+        </p>
+      )}
     </div>
   );
 }
@@ -347,7 +355,7 @@ function DayTimeEditor({
         if (e.key === "Enter") {
           // Read both fields as typed, so "17 Tab 22 Enter" works in one go.
           const [from, to] = [...(ref.current?.querySelectorAll("input") ?? [])].map((input) =>
-            parseLooseTime(input.value),
+            roundClockTime(input.value, true),
           );
           if (from !== null && to !== null && from !== undefined && to !== undefined && to > from) {
             onSet(from, to);

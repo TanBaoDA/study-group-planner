@@ -78,6 +78,24 @@ export function parseClockTime(raw: string, allowEndOfDay = false): number | nul
   return hours * 60 + minutes;
 }
 
+/**
+ * Reads a typed time and rounds it to the nearest quarter-hour.
+ * Accepts "17", "930", "1730", "17:30", "17.30" or "17h30"; "17:07" becomes 17:00 and
+ * "17:08" becomes 17:15. Returns null when it is not a time of day.
+ */
+export function roundClockTime(raw: string, allowEndOfDay = false): number | null {
+  const match = raw
+    .trim()
+    .toLowerCase()
+    .match(/^(\d{1,2})(?:[:.h]?(\d{2}))?$/);
+  if (!match) return null;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2] || 0);
+  if (hours > 24 || minutes > 59 || (hours === 24 && minutes > 0)) return null;
+  const rounded = Math.round((hours * 60 + minutes) / SLOT_MINUTES) * SLOT_MINUTES;
+  return allowEndOfDay ? rounded : Math.min(rounded, 1440 - SLOT_MINUTES);
+}
+
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions = {}) {
   return new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", options);
 }

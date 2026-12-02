@@ -3,7 +3,7 @@ import {
   SLOT_MINUTES,
   durationDescription,
   durationError,
-  parseClockTime,
+  roundClockTime,
   timeLabel,
 } from "../planner";
 import { Icon } from "./Icons";
@@ -142,6 +142,7 @@ export function ClockTimeField({
 }) {
   const [draft, setDraft] = useState(timeLabel(value));
   const [error, setError] = useState(false);
+  const [note, setNote] = useState("");
   useEffect(() => {
     setDraft(timeLabel(value));
     setError(false);
@@ -149,10 +150,12 @@ export function ClockTimeField({
   }, [value, disabled, onValidityChange]);
 
   const commit = () => {
-    const minutes = parseClockTime(draft, allowEndOfDay);
+    // Typed times are rounded to the nearest quarter-hour (17:07 → 17:00).
+    const minutes = roundClockTime(draft, allowEndOfDay);
     setError(minutes === null);
     onValidityChange(minutes !== null);
     if (minutes !== null) {
+      setNote(draft.trim() !== timeLabel(minutes) ? `Set to ${timeLabel(minutes)}` : "");
       onChange(minutes);
       setDraft(timeLabel(minutes));
     }
@@ -175,6 +178,7 @@ export function ClockTimeField({
           onChange={(e) => {
             setDraft(e.target.value);
             setError(false);
+            setNote("");
           }}
           onBlur={commit}
           onKeyDown={(e) => {
@@ -187,7 +191,12 @@ export function ClockTimeField({
       </div>
       {error && (
         <p id={`${id}-error`} className="control-error" role="alert">
-          Use 24-hour time in 15-minute steps{allowEndOfDay ? ", up to 24:00" : ", before 24:00"}.
+          Type a time such as 17, 1730 or 17:30{allowEndOfDay ? ", up to 24:00" : ", before 24:00"}.
+        </p>
+      )}
+      {note && !error && (
+        <p className="stepper-note" role="status">
+          {note}
         </p>
       )}
     </div>
