@@ -2997,9 +2997,10 @@
     flex-direction: column;
   }
 
+  /* Never shorter than about two months, even before any date has hours beside it. */
   .dates-layout > .month-picker > .month-scroll {
     flex: 1 1 0;
-    min-height: 0;
+    min-height: 400px;
     max-height: none;
   }
 }

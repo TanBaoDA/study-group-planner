@@ -44,7 +44,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
 
 Add `demo=1` to the URL (for example `?view=results&demo=1`) for prototype helpers: "Try example availability" and the "Prototype examples" menu (bottom right), which loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
 
-**Storage:** with Supabase keys set (see below), events and answers are saved and shared between browsers: the organiser gets a participant link (`?view=availability&event=<id>`) and a private organiser link (`…&manage=<token>`); a participant's own answer is remembered in their browser so they can change it later; dates and open times are locked on the server after the first answer. Without keys, or with `demo=1`, the app runs as the in-memory prototype with example people. No accounts in either mode.
+**Storage:** with Supabase keys set (see below), events and answers are saved and shared between browsers: the organiser gets a participant link (`?view=availability&event=<id>`) and a private organiser link (`…&manage=<token>`); a participant's own answer is remembered in their browser so they can change it later; dates and open times are locked on the server after the first answer. Without keys, or with `demo=1`, the app runs as the in-memory prototype with example people. A real event starts blank (no title, no dates picked; the calendar opens at the current month); the prototype keeps its example event. No accounts in either mode.
 
 ## Shared storage (Supabase) and deployment (Vercel)
 
