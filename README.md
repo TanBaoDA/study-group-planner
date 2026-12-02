@@ -44,7 +44,14 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
 
 Add `demo=1` to the URL (for example `?view=results&demo=1`) for prototype helpers: "Try example availability" and the "Prototype examples" menu (bottom right), which loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
 
-**Prototype limits:** no backend and no accounts. All state lives in memory and resets on reload; respondents are synthetic examples.
+**Storage:** with Supabase keys set (see below), events and answers are saved and shared between browsers: the organiser gets a participant link (`?view=availability&event=<id>`) and a private organiser link (`…&manage=<token>`); a participant's own answer is remembered in their browser so they can change it later; dates and open times are locked on the server after the first answer. Without keys, or with `demo=1`, the app runs as the in-memory prototype with example people. No accounts in either mode.
+
+## Shared storage (Supabase) and deployment (Vercel)
+
+1. Create a Supabase project (Free, region Central EU / Frankfurt).
+2. In Supabase → SQL Editor, paste all of [`supabase/schema.sql`](supabase/schema.sql) and click Run. It creates the `events` and `responses` tables (closed to the browser by row level security) and the functions the app calls (`create_event`, `get_event`, `update_event`, `submit_response`, `get_my_response`, `get_results`, `delete_event`). Links carry random tokens; only the organiser link can read everyone's answers.
+3. Set two environment variables (Supabase → Project Settings → API): `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the public anon / publishable key, never the service role key). Locally: put them in `.env.local` (ignored by git). On Vercel: Project → Settings → Environment Variables, then redeploy.
+4. Vercel project `studi` deploys `main` automatically (Vite preset, build `vite build`, output `dist`); every pull request gets a preview link.
 
 ## Design rules (keep these when you change the UI)
 

@@ -1,5 +1,6 @@
 import { Icon } from "./components/Icons";
 import { DurationStepper } from "./components/PlannerControls";
+import * as backend from "./backend";
 import {
   memo,
   useCallback,
@@ -658,6 +659,13 @@ function formatHours(slots: number) {
 // enough that the prototype does not feel slow (it used to be 650–850 ms).
 const FAKE_NETWORK_MS = 300;
 
+const clockNow = () =>
+  new Date().toLocaleTimeString("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "Europe/Amsterdam",
+  });
+
 const AvailabilityCalendar = memo(function AvailabilityCalendar({
   dates,
   start,
@@ -1142,9 +1150,29 @@ export default function App() {
   // Prototype helpers (example data, demo scenarios) only show with ?demo=1, for user tests and
   // presentations. Shared links never carry it, so participants see the clean page.
   const [demoMode] = useState(() => new URLSearchParams(window.location.search).has("demo"));
-  const [view, setView] = useState<View>(
-    VIEWS.some((v) => v.id === initialView) ? initialView : "create",
+  // Live mode: events and answers are stored in Supabase. Demo mode (?demo=1) or a build without
+  // database keys keeps everything in memory with example people, as in the prototype.
+  const live = Boolean(backend.supabase) && !demoMode;
+  const [eventId, setEventId] = useState<string | null>(() =>
+    live ? new URLSearchParams(window.location.search).get("event") : null,
   );
+  const [manageToken, setManageToken] = useState<string | null>(() => {
+    if (!live) return null;
+    const params = new URLSearchParams(window.location.search);
+    const id = params.get("event");
+    return params.get("manage") ?? (id ? backend.loadManage(id) : null);
+  });
+  const [responseCount, setResponseCount] = useState(0);
+  const [eventLoading, setEventLoading] = useState(() => live && Boolean(eventId));
+  const [eventError, setEventError] = useState("");
+  // What this person last submitted, for the confirmation page.
+  const [submitted, setSubmitted] = useState<Availability | null>(null);
+  const [view, setView] = useState<View>(() => {
+    const wanted = VIEWS.some((v) => v.id === initialView) ? initialView : "create";
+    // Live: without an event link there is nothing to share or show yet.
+    if (live && !new URLSearchParams(window.location.search).get("event")) return "create";
+    return wanted;
+  });
   const [title, setTitle] = useState("Microeconomics study session");
   const [dates, setDates] = useState<string[]>(DEFAULT_DATES);
   const [start, setStart] = useState(480);
@@ -1152,7 +1180,9 @@ export default function App() {
   const [duration, setDuration] = useState(90);
   const [durationValid, setDurationValid] = useState(true);
   const [durationControlKey, setDurationControlKey] = useState(0);
-  const [created, setCreated] = useState(Boolean(initialView) && initialView !== "create");
+  const [created, setCreated] = useState(
+    live ? Boolean(eventId) : Boolean(initialView) && initialView !== "create",
+  );
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [copied, setCopied] = useState("");
@@ -1164,7 +1194,7 @@ export default function App() {
   );
   const [saveError, setSaveError] = useState("");
   const [responses, setResponses] = useState<Respondent[]>(() =>
-    exampleResponses(DEFAULT_DATES).slice(0, 2),
+    live ? [] : exampleResponses(DEFAULT_DATES).slice(0, 2),
   );
   const [snapshot, setSnapshot] = useState<Respondent[] | null>(null);
   const [updatedAt, setUpdatedAt] = useState("");
@@ -1359,7 +1389,8 @@ export default function App() {
   const selectedSlots = countSlots(availability, dates, windowStart, windowEnd, openTimes);
   const isParticipant = view === "availability";
   // What this person submitted, for the confirmation page.
-  const submittedAvailability = responses.find((r) => r.id === "you")?.availability ?? {};
+  const submittedAvailability =
+    submitted ?? responses.find((r) => r.id === "you")?.availability ?? {};
   const submittedRanges = availabilityRanges(
     submittedAvailability,
     dates,
@@ -1387,8 +1418,18 @@ export default function App() {
   const displayedResponses = snapshot ?? responses;
   // D1: once someone has answered, the candidate dates and open times stay fixed, so every
   // response is about the same times. The title and the session duration can still change.
-  const datesLocked = created && responses.length > 0;
+  const answeredCount = live ? Math.max(responseCount, responses.length) : responses.length;
+  const datesLocked = created && answeredCount > 0;
   const startNewEvent = () => {
+    if (live) {
+      setEventId(null);
+      setManageToken(null);
+      setResponseCount(0);
+      const url = new URL(window.location.href);
+      url.search = "?view=create";
+      window.history.replaceState(null, "", url);
+    }
+    setSubmitted(null);
     setCreated(false);
     setResponses([]);
     setSnapshot(null);
@@ -1538,6 +1579,17 @@ export default function App() {
     if (datesLocked) {
       // Dates and open times are fixed; keep the responses and go back to sharing.
       setCreateError("");
+      if (live && eventId && manageToken) {
+        setCreating(true);
+        try {
+          await backend.updateEvent(eventId, manageToken, title.trim(), duration, dates, openTimes);
+        } catch {
+          setCreating(false);
+          setCreateError("We couldn't save your changes. Check your connection and try again.");
+          return;
+        }
+        setCreating(false);
+      }
       navigate("share");
       return;
     }
@@ -1552,10 +1604,31 @@ export default function App() {
     }
     setCreateError("");
     setCreating(true);
-    await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
+    if (live) {
+      try {
+        if (eventId && manageToken) {
+          await backend.updateEvent(eventId, manageToken, title.trim(), duration, dates, openTimes);
+        } else {
+          const made = await backend.createEvent(title.trim(), duration, dates, openTimes);
+          backend.saveManage(made.id, made.manage_token);
+          setEventId(made.id);
+          setManageToken(made.manage_token);
+          const url = new URL(window.location.href);
+          url.searchParams.set("event", made.id);
+          url.searchParams.set("manage", made.manage_token);
+          window.history.replaceState(null, "", url);
+        }
+      } catch {
+        setCreating(false);
+        setCreateError("We couldn't create your event. Check your connection and try again.");
+        return;
+      }
+    } else {
+      await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
+    }
     setCreated(true);
     setCreating(false);
-    setResponses(exampleResponses(dates).slice(0, 2));
+    setResponses(live ? [] : exampleResponses(dates).slice(0, 2));
     setSnapshot(null);
     setAvailability({});
     setSaveState("idle");
@@ -1563,6 +1636,13 @@ export default function App() {
   };
   const shareLink = (kind: "invitation" | "organiser") => {
     const url = new URL(window.location.href);
+    if (live && eventId) {
+      url.search =
+        kind === "invitation"
+          ? `?view=availability&event=${eventId}`
+          : `?view=results&event=${eventId}&manage=${manageToken}`;
+      return url.href;
+    }
     url.search =
       kind === "invitation"
         ? "?view=availability&event=study-session"
@@ -1612,6 +1692,34 @@ export default function App() {
     }
     setSaveState("saving");
     setSaveError("");
+    if (live && eventId) {
+      const clean = Object.fromEntries(
+        dates.map((date) => [
+          date,
+          (availability[date] || []).filter((slot) => openTimes[date].includes(slot)),
+        ]),
+      );
+      try {
+        const saved = await backend.submitResponse(
+          eventId,
+          name.trim(),
+          clean,
+          backend.loadMine(eventId),
+        );
+        backend.saveMine(eventId, saved);
+      } catch {
+        setSaveState("error");
+        setSaveError(
+          "We couldn't save your availability. Your selections are safe. Please try again.",
+        );
+        return;
+      }
+      setSubmitted(clean);
+      setResponseCount((n) => Math.max(n, 1));
+      setSnapshot(null);
+      setSaveState("saved");
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
     if (failSave) {
       setFailSave(false);
@@ -1631,6 +1739,7 @@ export default function App() {
       ...current.filter((r) => r.id !== "you"),
       { id: "you", name: name.trim(), availability: cleanAvailability },
     ]);
+    setSubmitted(cleanAvailability);
     setSaveState("saved");
   };
   const requestResults = async () => {
@@ -1640,6 +1749,20 @@ export default function App() {
     }
     setLoadingResults(true);
     setResultsError(false);
+    if (live) {
+      try {
+        if (!eventId || !manageToken) throw new Error("No organiser link");
+        const all = await backend.getResults(eventId, manageToken);
+        setResponses(all);
+        setResponseCount(all.length);
+        setSnapshot(all);
+        setUpdatedAt(clockNow());
+      } catch {
+        setResultsError(true);
+      }
+      setLoadingResults(false);
+      return;
+    }
     await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
     setLoadingResults(false);
     if (failResults) {
@@ -1656,9 +1779,68 @@ export default function App() {
       }),
     );
   };
+  // Live: load the event from the link, the participant's own answer (kept in this browser)
+  // and, with the organiser link, everyone's answers.
+  useEffect(() => {
+    if (!live || !eventId) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const event = await backend.getEvent(eventId);
+        if (cancelled) return;
+        if (!event) {
+          setEventError(
+            "This event link doesn't exist or was deleted. Check the link with your organiser.",
+          );
+          return;
+        }
+        setTitle(event.title);
+        setDates([...event.dates].sort());
+        setOpenOverrides(event.open_times);
+        setDuration(event.duration);
+        setDurationControlKey((k) => k + 1);
+        setResponseCount(event.response_count);
+        setCreated(true);
+        const mine = backend.loadMine(eventId);
+        if (mine) {
+          const answer = await backend.getMyResponse(mine.id, mine.edit_token);
+          if (answer && !cancelled) {
+            setName(answer.name);
+            setAvailability(answer.availability);
+            setSubmitted(answer.availability);
+            setSaveState("saved");
+          }
+        }
+        if (manageToken) {
+          backend.saveManage(eventId, manageToken);
+          const all = await backend.getResults(eventId, manageToken);
+          if (!cancelled) {
+            setResponses(all);
+            setSnapshot(all);
+            setUpdatedAt(clockNow());
+          }
+        }
+      } catch {
+        if (!cancelled)
+          setEventError("We couldn't load this event. Check your connection and reload.");
+      } finally {
+        if (!cancelled) setEventLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Open Results with the answer already there: fetch responses once on arrival.
   useEffect(() => {
-    if (view === "results" && !snapshot && !loadingResults && !resultsError && responses.length) {
+    if (
+      view === "results" &&
+      !snapshot &&
+      !loadingResults &&
+      !resultsError &&
+      (live ? Boolean(eventId && manageToken) : responses.length)
+    ) {
       void requestResults();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1707,733 +1889,774 @@ export default function App() {
         </div>
       </header>
       <main className={`planner-box view-${view}`}>
-        {!isParticipant && (
-          <nav className="step-nav" aria-label="Planning steps">
-            {ORGANISER_STEPS.map((item, i) => (
-              <button
-                key={item.id}
-                className={`step-item ${view === item.id ? "active" : ""} ${created && i < currentStep ? "done" : ""}`}
-                onClick={() => navigate(item.id)}
-                aria-current={view === item.id ? "step" : undefined}
-              >
-                <span className="step-number">{String(i + 1).padStart(2, "0")}</span>
-                {item.label}
-              </button>
-            ))}
-          </nav>
-        )}
-        {view === "availability" && ownTimes && (
-          <Button
-            variant="text"
-            className="back-link"
-            onClick={() => {
-              setOwnTimes(false);
-              navigate("share");
-            }}
-          >
-            <Icon name="arrow" size={16} className="icon-flip" />
-            Back to Share link
-          </Button>
-        )}
-        <div className="page-heading">
-          <div>
-            <h1>{pageTitles[view]}</h1>
-          </div>
-        </div>
-
-        {view === "create" && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void createEvent();
-            }}
-          >
-            <div className="create-form">
-              <div className="event-fields">
-                <div>
-                  <label className="field-label" htmlFor="event-title">
-                    Event title
-                  </label>
-                  <input
-                    id="event-title"
-                    className="text-input"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    maxLength={100}
-                    placeholder="e.g. Microeconomics study session"
-                  />
-                </div>
-                <div className="duration-field create-duration">
-                  <label className="field-label" htmlFor="duration">
-                    Session duration
-                  </label>
-                  <DurationStepper
-                    key={`create-${durationControlKey}`}
-                    value={duration}
-                    onChange={setDuration}
-                    onValidityChange={setDurationValid}
-                  />
-                </div>
-                <div className="timezone-field">
-                  <span className="field-label">Time zone</span>
-                  <p className="timezone-note">Europe/Amsterdam</p>
-                </div>
-              </div>
-              <section className="dates-field">
-                <div className="dates-heading">
-                  <h2>Candidate dates and times</h2>
-                  <p className="group-hours-note">
-                    <Icon name="info" size={15} />
-                    Sets the hours your group can mark, not your own free times.
-                  </p>
-                </div>
-                {datesLocked ? (
-                  <div className="locked-note" role="status">
-                    <Icon name="lock" size={16} />
-                    <p>
-                      <strong>
-                        Dates and times are locked: {responses.length}{" "}
-                        {responses.length === 1 ? "person has" : "people have"} answered.
-                      </strong>{" "}
-                      Changing them would make those answers wrong. You can still change the title
-                      and the session duration.
-                    </p>
-                    <button type="button" className="inline-link" onClick={startNewEvent}>
-                      Start a new event instead
-                    </button>
-                  </div>
-                ) : (
-                  <p className="field-note">
-                    Click or drag to pick dates, then set each date's hours in the grid.
-                  </p>
-                )}
-                <div className="dates-layout">
-                  <MonthPicker
-                    dates={dates}
-                    editing={editingDates}
-                    onChange={pickDates}
-                    locked={datesLocked}
-                  />
-                  <div className="open-times">
-                    {!datesLocked && (
-                      <HoursBar
-                        label="Hours for the selected blocks"
-                        editing={editing}
-                        onEdit={setEditing}
-                        onApply={applyHours}
-                        onRemove={removeSelectedBlocks}
-                        allTitle="Hours for all dates"
-                        allNote="Replaces the times of every date. New dates get these hours too."
-                        allApply="Apply to all dates"
-                        undo={undo}
-                        onUndo={restoreUndo}
-                        idleAction={
-                          <Button
-                            variant="secondary"
-                            disabled={!dates.length}
-                            onClick={() =>
-                              setEditing({ all: true, blocks: [], from: start, to: end })
-                            }
-                          >
-                            Set hours for all dates
-                          </Button>
-                        }
-                      />
-                    )}
-                    {dates.length && datesLocked ? (
-                      <AvailabilityCalendar
-                        dates={grid.dates}
-                        start={0}
-                        end={1440}
-                        scrollTo={windowStart}
-                        value={grid.openTimes}
-                        onChange={paintFromGrid}
-                        readOnly
-                        labels={LOCKED_TIMES_LABELS}
-                      />
-                    ) : dates.length ? (
-                      <AvailabilityCalendar
-                        dates={grid.dates}
-                        start={0}
-                        end={1440}
-                        scrollTo={windowStart}
-                        value={grid.openTimes}
-                        onChange={paintFromGrid}
-                        onBlockClick={stableSelectBlock}
-                        isEditing={isEditingCell}
-                        onBlockDoubleClick={stableRemoveOpenBlock}
-                        onRemoveDate={stableRemoveDate}
-                        dateNote={dateNote}
-                        labels={OPEN_TIMES_LABELS}
-                      />
-                    ) : (
-                      <p className="field-note">Pick at least one date to set its times.</p>
-                    )}
-                  </div>
-                </div>
-              </section>
-            </div>
-            {createError && (
-              <div className="error-message" role="alert">
-                <Icon name="alert" size={18} />
-                {createError}
-              </div>
+        {eventLoading || eventError ? (
+          <div className="event-status" role={eventError ? "alert" : "status"}>
+            {eventError ? (
+              <>
+                <h1>Event not available</h1>
+                <p>{eventError}</p>
+              </>
+            ) : (
+              <p>
+                <span className="spinner" /> Loading event…
+              </p>
             )}
-            <div className="action-footer">
-              <span />
-              <Button type="submit" disabled={creating}>
-                {creating ? (
-                  <>
-                    <span className="spinner" />
-                    Creating event…
-                  </>
-                ) : (
-                  <>
-                    {datesLocked ? "Save changes" : "Create event"}
-                    <Icon name="arrow" size={19} />
-                  </>
-                )}
-              </Button>
-            </div>
-          </form>
-        )}
-
-        {view === "share" && (
-          <div className="share-view">
-            <EventSummary title={title} dates={dates} duration={duration} />
-            <section className="share-card">
-              <label className="field-label" htmlFor="invitation-link">
-                Participant invitation link
-              </label>
-              <p className="field-note">Anyone with this link can submit availability.</p>
-              <div className="link-row">
-                <div className="link-field">
-                  <input
-                    id="invitation-link"
-                    readOnly
-                    value={`${window.location.origin}/?view=availability&event=study-session`}
-                    onFocus={(e) => e.target.select()}
-                  />
-                </div>
-                <Button onClick={() => void copyLink("invitation")}>
-                  <Icon name={copied === "invitation" ? "check" : "copy"} size={18} />
-                  {copied === "invitation" ? "Link copied" : "Copy invitation link"}
-                </Button>
-              </div>
-              {copied === "invitation" && (
-                <p className="copy-feedback" role="status">
-                  <Icon name="check" size={16} />
-                  Invitation link copied
-                </p>
-              )}
-            </section>
-            <section className="share-card private-card">
-              <label className="field-label" htmlFor="organiser-link">
-                Organiser-management link{" "}
-                <span className="private-badge">
-                  <Icon name="lock" size={13} />
-                  Private
-                </span>
-              </label>
-              <p className="field-note">Only for you. Keep this link private to manage results.</p>
-              <div className="link-row">
-                <div className="link-field">
-                  <Icon name="lock" size={19} />
-                  <input
-                    id="organiser-link"
-                    readOnly
-                    value={`${window.location.origin}/?view=results&manage=private-demo`}
-                    onFocus={(e) => e.target.select()}
-                  />
-                </div>
-                <div className="link-actions">
-                  <Button variant="secondary" onClick={() => void copyLink("organiser")}>
-                    <Icon name={copied === "organiser" ? "check" : "copy"} size={18} />
-                    {copied === "organiser" ? "Link copied" : "Copy organiser link"}
-                  </Button>
-                  <a
-                    className="btn btn-secondary"
-                    href={shareLink("organiser")}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="Open organiser link (opens in a new tab)"
+          </div>
+        ) : (
+          <>
+            {!isParticipant && (
+              <nav className="step-nav" aria-label="Planning steps">
+                {ORGANISER_STEPS.map((item, i) => (
+                  <button
+                    key={item.id}
+                    className={`step-item ${view === item.id ? "active" : ""} ${created && i < currentStep ? "done" : ""}`}
+                    onClick={() => navigate(item.id)}
+                    aria-current={view === item.id ? "step" : undefined}
                   >
-                    <Icon name="external" size={18} />
-                    Open organiser link
-                  </a>
-                </div>
-              </div>
-              {copied === "organiser" && (
-                <p className="copy-feedback" role="status">
-                  <Icon name="check" size={16} />
-                  Organiser link copied
-                </p>
-              )}
-            </section>
-            {copyError && (
-              <div className="error-message" role="alert">
-                <Icon name="alert" size={18} />
-                {copyError}
-              </div>
-            )}
-            <div className="action-footer">
-              <span className="demo-note">Demo links do not store or protect data.</span>
-              <div className="footer-actions">
-                <Button
-                  variant="text"
-                  onClick={() => {
-                    setOwnTimes(true);
-                    navigate("availability");
-                  }}
-                >
-                  Add my own times
-                </Button>
-                <Button variant="secondary" onClick={() => navigate("results")}>
-                  Go to results
-                  <Icon name="arrow" size={18} />
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {view === "availability" && saveState === "saved" && (
-          <section className="sent-card" role="status" aria-live="polite">
-            <span className="sent-icon" aria-hidden="true">
-              <Icon name="check" size={26} />
-            </span>
-            <h2>Thanks, {name.trim().split(/\s+/)[0]}. Your times are in.</h2>
-            <p className="sent-lead">
-              The organiser sees when everyone is free and picks a time for <strong>{title}</strong>
-              .
-            </p>
-            <div className="sent-summary">
-              <div className="sent-summary-head">
-                <span>You marked</span>
-                <strong>{formatHours(submittedSlots)}</strong>
-                <span>
-                  on {submittedRanges.length} {submittedRanges.length === 1 ? "date" : "dates"}
-                </span>
-              </div>
-              <dl className="sent-times">
-                {submittedRanges.map(({ date, ranges }) => (
-                  <div key={date}>
-                    <dt>{dateLabel(date, { weekday: "short", day: "numeric", month: "short" })}</dt>
-                    <dd>
-                      {ranges
-                        .map((range) => `${timeLabel(range.start)}–${timeLabel(range.end)}`)
-                        .join(", ")}
-                    </dd>
-                  </div>
+                    <span className="step-number">{String(i + 1).padStart(2, "0")}</span>
+                    {item.label}
+                  </button>
                 ))}
-              </dl>
-            </div>
-            <p className="sent-note">
-              Times in Europe/Amsterdam. Open the same link again to change them.
-            </p>
-            <div className="sent-actions">
-              <Button variant="secondary" onClick={() => setSaveState("editing")}>
-                Change my times
-              </Button>
-              <Button variant="text" onClick={() => navigate("results")}>
-                View organiser results
-                <Icon name="arrow" size={18} />
-              </Button>
-            </div>
-          </section>
-        )}
-
-        {view === "availability" && saveState !== "saved" && (
-          <div className="availability-view">
-            <div className="availability-top">
-              <EventSummary title={title} dates={dates} duration={duration} />
-              <div className="name-field">
-                <label className="field-label" htmlFor="display-name">
-                  Display name
-                </label>
-                <input
-                  className="text-input"
-                  id="display-name"
-                  placeholder="e.g. Alex Morgan"
-                  value={name}
-                  maxLength={50}
-                  disabled={saveState === "saving"}
-                  onChange={(e) => {
-                    setName(e.target.value);
-                    setSaveState("editing");
-                    setSaveError("");
-                  }}
-                />
-              </div>
-            </div>
-            <p className="availability-instructions">Click or drag to mark when you're free.</p>
-            <HoursBar
-              label="Hours for your selected blocks"
-              editing={freeEditing}
-              onEdit={setFreeEditing}
-              onApply={applyFreeHours}
-              onRemove={removeFreeBlocks}
-              allTitle="Mark the same hours on every date"
-              allNote="Adds these hours to every date, inside the organiser's times. Your other times stay."
-              allApply="Mark on all dates"
-              undo={freeUndo}
-              onUndo={restoreFreeUndo}
-              idleAction={
-                <Button
-                  variant="secondary"
-                  disabled={!dates.length || saveState === "saving"}
-                  onClick={() =>
-                    setFreeEditing({
-                      all: true,
-                      blocks: [],
-                      from: gridStart,
-                      to: Math.min(gridEnd, gridStart + 120),
-                    })
-                  }
-                >
-                  Same hours on all dates
-                </Button>
-              }
-            />
-            <AvailabilityCalendar
-              dates={dates}
-              start={gridStart}
-              end={gridEnd}
-              open={openTimes}
-              value={availability}
-              onChange={paintFree}
-              onBlockClick={stableSelectFreeBlock}
-              isEditing={isEditingFree}
-              onBlockDoubleClick={stableRemoveFreeBlock}
-              disabled={saveState === "saving"}
-            />
-            {saveError && (
-              <div className="error-message" role="alert">
-                <Icon name="alert" size={18} />
-                {saveError}
-              </div>
+              </nav>
             )}
-            <div className="action-footer availability-footer">
-              <div className="selection-summary">
-                <strong>
-                  {selectedSlots ? `${selectedSlots / 4} hours selected` : "No times selected"}
-                </strong>
-                <span>
-                  {saveState === "editing" ? (
-                    "Unsaved changes"
-                  ) : saveState === "error" ? (
-                    "Not saved"
-                  ) : saveState === "saving" ? (
-                    "Saving…"
-                  ) : demoMode ? (
-                    <button className="inline-link" onClick={useExample}>
-                      Try example availability
-                    </button>
-                  ) : null}
-                </span>
-              </div>
-              <Button onClick={() => void submitAvailability()} disabled={saveState === "saving"}>
-                {saveState === "saving" ? (
-                  <>
-                    <span className="spinner" />
-                    Saving availability…
-                  </>
-                ) : (
-                  <>
-                    {saveState === "error" ? "Try submitting again" : "Submit availability"}
-                    <Icon name="arrow" size={18} />
-                  </>
-                )}
+            {view === "availability" && ownTimes && (
+              <Button
+                variant="text"
+                className="back-link"
+                onClick={() => {
+                  setOwnTimes(false);
+                  navigate("share");
+                }}
+              >
+                <Icon name="arrow" size={16} className="icon-flip" />
+                Back to Share link
               </Button>
+            )}
+            <div className="page-heading">
+              <div>
+                <h1>{pageTitles[view]}</h1>
+              </div>
             </div>
-          </div>
-        )}
 
-        {view === "results" && (
-          <div className="results-view">
-            <EventSummary title={title} dates={dates} duration={duration} />
-            <div className="results-layout">
-              <div className="results-main">
-                {(snapshot || loadingResults) && !resultsError && (
-                  <section className="nearest-panel" aria-label="Nearest time everyone is free">
-                    <div className="nearest-heading">
-                      <div>
-                        <p className="nearest-kicker">Nearest time everyone is free</p>
-                      </div>
+            {view === "create" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void createEvent();
+                }}
+              >
+                <div className="create-form">
+                  <div className="event-fields">
+                    <div>
+                      <label className="field-label" htmlFor="event-title">
+                        Event title
+                      </label>
+                      <input
+                        id="event-title"
+                        className="text-input"
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        maxLength={100}
+                        placeholder="e.g. Microeconomics study session"
+                      />
                     </div>
-                    {loadingResults && (
-                      <p className="nearest-loading" role="status">
-                        <span className="spinner" />
-                        Finding the earliest time…
+                    <div className="duration-field create-duration">
+                      <label className="field-label" htmlFor="duration">
+                        Session duration
+                      </label>
+                      <DurationStepper
+                        key={`create-${durationControlKey}`}
+                        value={duration}
+                        onChange={setDuration}
+                        onValidityChange={setDurationValid}
+                      />
+                    </div>
+                    <div className="timezone-field">
+                      <span className="field-label">Time zone</span>
+                      <p className="timezone-note">Europe/Amsterdam</p>
+                    </div>
+                  </div>
+                  <section className="dates-field">
+                    <div className="dates-heading">
+                      <h2>Candidate dates and times</h2>
+                      <p className="group-hours-note">
+                        <Icon name="info" size={15} />
+                        Sets the hours your group can mark, not your own free times.
+                      </p>
+                    </div>
+                    {datesLocked ? (
+                      <div className="locked-note" role="status">
+                        <Icon name="lock" size={16} />
+                        <p>
+                          <strong>
+                            Dates and times are locked: {responses.length}{" "}
+                            {responses.length === 1 ? "person has" : "people have"} answered.
+                          </strong>{" "}
+                          Changing them would make those answers wrong. You can still change the
+                          title and the session duration.
+                        </p>
+                        <button type="button" className="inline-link" onClick={startNewEvent}>
+                          Start a new event instead
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="field-note">
+                        Click or drag to pick dates, then set each date's hours in the grid.
                       </p>
                     )}
-                    {snapshot && !loadingResults && (
-                      <div className="nearest-result" role="status">
-                        {nearest ? (
-                          <>
-                            <strong className="nearest-time">
-                              {dateLabel(nearest.date, {
-                                weekday: "long",
-                                day: "numeric",
-                                month: "long",
-                              })}
-                              , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
-                            </strong>
-                            {nearestMinutes < duration && (
+                    <div className="dates-layout">
+                      <MonthPicker
+                        dates={dates}
+                        editing={editingDates}
+                        onChange={pickDates}
+                        locked={datesLocked}
+                      />
+                      <div className="open-times">
+                        {!datesLocked && (
+                          <HoursBar
+                            label="Hours for the selected blocks"
+                            editing={editing}
+                            onEdit={setEditing}
+                            onApply={applyHours}
+                            onRemove={removeSelectedBlocks}
+                            allTitle="Hours for all dates"
+                            allNote="Replaces the times of every date. New dates get these hours too."
+                            allApply="Apply to all dates"
+                            undo={undo}
+                            onUndo={restoreUndo}
+                            idleAction={
                               <Button
-                                variant="text"
-                                onClick={() => {
-                                  setDuration(nearestMinutes);
-                                  setDurationValid(true);
-                                  setDurationControlKey((key) => key + 1);
-                                }}
+                                variant="secondary"
+                                disabled={!dates.length}
+                                onClick={() =>
+                                  setEditing({ all: true, blocks: [], from: start, to: end })
+                                }
                               >
-                                Use {nearestMinutes} minutes instead
+                                Set hours for all dates
                               </Button>
-                            )}
-                          </>
+                            }
+                          />
+                        )}
+                        {dates.length && datesLocked ? (
+                          <AvailabilityCalendar
+                            dates={grid.dates}
+                            start={0}
+                            end={1440}
+                            scrollTo={windowStart}
+                            value={grid.openTimes}
+                            onChange={paintFromGrid}
+                            readOnly
+                            labels={LOCKED_TIMES_LABELS}
+                          />
+                        ) : dates.length ? (
+                          <AvailabilityCalendar
+                            dates={grid.dates}
+                            start={0}
+                            end={1440}
+                            scrollTo={windowStart}
+                            value={grid.openTimes}
+                            onChange={paintFromGrid}
+                            onBlockClick={stableSelectBlock}
+                            isEditing={isEditingCell}
+                            onBlockDoubleClick={stableRemoveOpenBlock}
+                            onRemoveDate={stableRemoveDate}
+                            dateNote={dateNote}
+                            labels={OPEN_TIMES_LABELS}
+                          />
                         ) : (
-                          <>
-                            <strong className="nearest-time">None</strong>
-                            <p>
-                              {snapshot.length
-                                ? `There is no time when all ${snapshot.length} respondents are free.`
-                                : "No submitted responses yet."}
-                            </p>
-                          </>
+                          <p className="field-note">Pick at least one date to set its times.</p>
                         )}
                       </div>
-                    )}
+                    </div>
                   </section>
+                </div>
+                {createError && (
+                  <div className="error-message" role="alert">
+                    <Icon name="alert" size={18} />
+                    {createError}
+                  </div>
                 )}
-                <section className="results-paper">
-                  <div className="results-paper-heading">
-                    <h2>Shared study times</h2>
-                    <Button
-                      onClick={() => void requestResults()}
-                      disabled={loadingResults || !responses.length}
-                    >
-                      {loadingResults ? (
-                        <>
-                          <span className="spinner" />
-                          Finding times…
-                        </>
-                      ) : (
-                        <>
-                          <Icon name={snapshot ? "refresh" : "chart"} size={21} />
-                          {snapshot ? "Update results" : "View results"}
-                        </>
-                      )}
+                <div className="action-footer">
+                  <span />
+                  <Button type="submit" disabled={creating}>
+                    {creating ? (
+                      <>
+                        <span className="spinner" />
+                        Creating event…
+                      </>
+                    ) : (
+                      <>
+                        {datesLocked ? "Save changes" : "Create event"}
+                        <Icon name="arrow" size={19} />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {view === "share" && (
+              <div className="share-view">
+                <EventSummary title={title} dates={dates} duration={duration} />
+                <section className="share-card">
+                  <label className="field-label" htmlFor="invitation-link">
+                    Participant invitation link
+                  </label>
+                  <p className="field-note">Anyone with this link can submit availability.</p>
+                  <div className="link-row">
+                    <div className="link-field">
+                      <input
+                        id="invitation-link"
+                        readOnly
+                        value={shareLink("invitation")}
+                        onFocus={(e) => e.target.select()}
+                      />
+                    </div>
+                    <Button onClick={() => void copyLink("invitation")}>
+                      <Icon name={copied === "invitation" ? "check" : "copy"} size={18} />
+                      {copied === "invitation" ? "Link copied" : "Copy invitation link"}
                     </Button>
                   </div>
-                  {resultsError && (
-                    <div className="error-message" role="alert">
-                      <Icon name="alert" size={19} />
-                      <span>
-                        Couldn’t retrieve responses.{" "}
-                        {snapshot ? "Your previous results are unchanged." : "Please try again."}
-                      </span>
-                    </div>
-                  )}
-                  {loadingResults ? (
-                    <div className="results-empty" role="status">
-                      <div className="loading-ring" />
-                      <h3>Finding a time for everyone…</h3>
-                      <p>Checking every response, for the whole session.</p>
-                    </div>
-                  ) : !snapshot ? (
-                    <div className="results-empty">
-                      <h3>{responses.length ? "Results not loaded" : "No responses yet"}</h3>
-                      <p>
-                        {responses.length
-                          ? "Click “View results” to find times that fit everyone."
-                          : "Share the invitation link with your group."}
-                      </p>
-                      {!responses.length && (
-                        <Button variant="secondary" onClick={() => navigate("share")}>
-                          Share invitation
-                        </Button>
-                      )}
-                    </div>
-                  ) : !snapshot.length ? (
-                    <div className="results-empty">
-                      <h3>No submitted responses</h3>
-                      <p>Share your invitation, then update results.</p>
-                    </div>
-                  ) : !matches.length ? (
-                    <div className="no-match-state">
-                      <h3>No shared {duration}-minute time</h3>
-                      <p>
-                        No interval fits all <strong>{snapshot.length} respondents</strong>.
-                      </p>
-                      <span>Try a shorter duration, or explore individual availability below.</span>
-                    </div>
-                  ) : (
-                    <div className="match-results">
-                      <div className="match-success">
-                        <div>
-                          <h3>
-                            {matches.length} {matches.length === 1 ? "time works" : "times work"}{" "}
-                            for everyone
-                          </h3>
-                        </div>
-                      </div>
-                      {[...new Set(matches.map((m) => m.date))].map((date) => (
-                        <section className="date-result" key={date}>
-                          <h3>
-                            {dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}
-                          </h3>
-                          <div className="date-options">
-                            {matches
-                              .filter((m) => m.date === date)
-                              .map((match) => (
-                                <div className="match-slot" key={match.start}>
-                                  <div>
-                                    <span className="match-time">
-                                      <strong>
-                                        {timeLabel(match.start)} <span>–</span>{" "}
-                                        {timeLabel(match.end)}
-                                      </strong>
-                                    </span>
-                                    <span className="match-duration">{duration} minutes</span>
-                                  </div>
-                                  <span className="everyone-label">
-                                    <Icon name="check" size={17} />
-                                    All {snapshot.length} available
-                                  </span>
-                                </div>
-                              ))}
-                          </div>
-                        </section>
-                      ))}
-                    </div>
-                  )}
-                  {snapshot && !loadingResults && (
-                    <p className="results-caption">
+                  {copied === "invitation" && (
+                    <p className="copy-feedback" role="status">
                       <Icon name="check" size={16} />
-                      Based on {snapshot.length} submitted responses · Updated at {updatedAt}
-                      <span>Europe/Amsterdam</span>
+                      Invitation link copied
                     </p>
                   )}
-                  {responsesChanged && (
-                    <div className="refresh-notice">
-                      <Icon name="refresh" size={18} />
-                      Responses changed. Click “Update results” to refresh.
-                    </div>
-                  )}
                 </section>
-                <section className="individual-panel">
-                  <button
-                    className="individual-toggle"
-                    aria-label="View individual availability"
-                    onClick={() => setIndividualOpen(!individualOpen)}
-                    aria-expanded={individualOpen}
-                  >
-                    <span>
-                      View individual availability<span className="read-only-label">Read-only</span>
+                <section className="share-card private-card">
+                  <label className="field-label" htmlFor="organiser-link">
+                    Organiser-management link{" "}
+                    <span className="private-badge">
+                      <Icon name="lock" size={13} />
+                      Private
                     </span>
-                    <Icon name="chevron" size={20} className={individualOpen ? "rotate-180" : ""} />
-                  </button>
-                  {individualOpen && (
-                    <div className="individual-content">
-                      {displayedResponses.length ? (
-                        <div className="individual-list">
-                          {displayedResponses.map((person) => {
-                            const grouped = availabilityRanges(
-                              person.availability,
-                              dates,
-                              windowStart,
-                              windowEnd,
-                              openTimes,
-                            );
-                            return (
-                              <section className="individual-person" key={person.id}>
-                                <h3>{person.name}</h3>
-                                {grouped.length ? (
-                                  <dl>
-                                    {grouped.map(({ date, ranges }) => (
-                                      <div key={date}>
-                                        <dt>
-                                          {dateLabel(date, {
-                                            weekday: "short",
-                                            day: "numeric",
-                                            month: "short",
-                                          })}
-                                        </dt>
-                                        <dd>
-                                          {ranges
-                                            .map(
-                                              (range) =>
-                                                `${timeLabel(range.start)}–${timeLabel(range.end)}`,
-                                            )
-                                            .join(", ")}
-                                        </dd>
-                                      </div>
-                                    ))}
-                                  </dl>
-                                ) : (
-                                  <p>No availability</p>
-                                )}
-                              </section>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <p className="field-note">No submitted availability yet.</p>
-                      )}
+                  </label>
+                  <p className="field-note">
+                    Only for you. Keep this link private to manage results.
+                  </p>
+                  <div className="link-row">
+                    <div className="link-field">
+                      <Icon name="lock" size={19} />
+                      <input
+                        id="organiser-link"
+                        readOnly
+                        value={shareLink("organiser")}
+                        onFocus={(e) => e.target.select()}
+                      />
                     </div>
+                    <div className="link-actions">
+                      <Button variant="secondary" onClick={() => void copyLink("organiser")}>
+                        <Icon name={copied === "organiser" ? "check" : "copy"} size={18} />
+                        {copied === "organiser" ? "Link copied" : "Copy organiser link"}
+                      </Button>
+                      <a
+                        className="btn btn-secondary"
+                        href={shareLink("organiser")}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label="Open organiser link (opens in a new tab)"
+                      >
+                        <Icon name="external" size={18} />
+                        Open organiser link
+                      </a>
+                    </div>
+                  </div>
+                  {copied === "organiser" && (
+                    <p className="copy-feedback" role="status">
+                      <Icon name="check" size={16} />
+                      Organiser link copied
+                    </p>
                   )}
                 </section>
-              </div>
-              <aside className="results-sidebar">
-                <section className="duration-card">
-                  <label className="field-label" htmlFor="results-duration">
-                    Session duration
-                  </label>
-                  <DurationStepper
-                    key={`results-${durationControlKey}`}
-                    value={duration}
-                    onChange={setDuration}
-                    onValidityChange={setDurationValid}
-                    id="results-duration"
-                  />
-                  <p className="recalculate-note">
-                    Changing duration recalculates the responses shown here.
-                  </p>
-                </section>
-                <section className="response-line">
-                  <div className="responses-heading">
-                    <h2>Submitted responses</h2>
-                    <span className="response-count">{displayedResponses.length}</span>
+                {copyError && (
+                  <div className="error-message" role="alert">
+                    <Icon name="alert" size={18} />
+                    {copyError}
                   </div>
-                  <div className="respondent-list">
-                    {displayedResponses.length ? (
-                      displayedResponses.map((person) => (
-                        <div className="respondent" key={person.id}>
+                )}
+                <div className="action-footer">
+                  <span className="demo-note">Demo links do not store or protect data.</span>
+                  <div className="footer-actions">
+                    <Button
+                      variant="text"
+                      onClick={() => {
+                        setOwnTimes(true);
+                        navigate("availability");
+                      }}
+                    >
+                      Add my own times
+                    </Button>
+                    <Button variant="secondary" onClick={() => navigate("results")}>
+                      Go to results
+                      <Icon name="arrow" size={18} />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {view === "availability" && saveState === "saved" && (
+              <section className="sent-card" role="status" aria-live="polite">
+                <span className="sent-icon" aria-hidden="true">
+                  <Icon name="check" size={26} />
+                </span>
+                <h2>Thanks, {name.trim().split(/\s+/)[0]}. Your times are in.</h2>
+                <p className="sent-lead">
+                  The organiser sees when everyone is free and picks a time for{" "}
+                  <strong>{title}</strong>.
+                </p>
+                <div className="sent-summary">
+                  <div className="sent-summary-head">
+                    <span>You marked</span>
+                    <strong>{formatHours(submittedSlots)}</strong>
+                    <span>
+                      on {submittedRanges.length} {submittedRanges.length === 1 ? "date" : "dates"}
+                    </span>
+                  </div>
+                  <dl className="sent-times">
+                    {submittedRanges.map(({ date, ranges }) => (
+                      <div key={date}>
+                        <dt>
+                          {dateLabel(date, { weekday: "short", day: "numeric", month: "short" })}
+                        </dt>
+                        <dd>
+                          {ranges
+                            .map((range) => `${timeLabel(range.start)}–${timeLabel(range.end)}`)
+                            .join(", ")}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+                <p className="sent-note">
+                  Times in Europe/Amsterdam. Open the same link again to change them.
+                </p>
+                <div className="sent-actions">
+                  <Button variant="secondary" onClick={() => setSaveState("editing")}>
+                    Change my times
+                  </Button>
+                  <Button variant="text" onClick={() => navigate("results")}>
+                    View organiser results
+                    <Icon name="arrow" size={18} />
+                  </Button>
+                </div>
+              </section>
+            )}
+
+            {view === "availability" && saveState !== "saved" && (
+              <div className="availability-view">
+                <div className="availability-top">
+                  <EventSummary title={title} dates={dates} duration={duration} />
+                  <div className="name-field">
+                    <label className="field-label" htmlFor="display-name">
+                      Display name
+                    </label>
+                    <input
+                      className="text-input"
+                      id="display-name"
+                      placeholder="e.g. Alex Morgan"
+                      value={name}
+                      maxLength={50}
+                      disabled={saveState === "saving"}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setSaveState("editing");
+                        setSaveError("");
+                      }}
+                    />
+                  </div>
+                </div>
+                <p className="availability-instructions">Click or drag to mark when you're free.</p>
+                <HoursBar
+                  label="Hours for your selected blocks"
+                  editing={freeEditing}
+                  onEdit={setFreeEditing}
+                  onApply={applyFreeHours}
+                  onRemove={removeFreeBlocks}
+                  allTitle="Mark the same hours on every date"
+                  allNote="Adds these hours to every date, inside the organiser's times. Your other times stay."
+                  allApply="Mark on all dates"
+                  undo={freeUndo}
+                  onUndo={restoreFreeUndo}
+                  idleAction={
+                    <Button
+                      variant="secondary"
+                      disabled={!dates.length || saveState === "saving"}
+                      onClick={() =>
+                        setFreeEditing({
+                          all: true,
+                          blocks: [],
+                          from: gridStart,
+                          to: Math.min(gridEnd, gridStart + 120),
+                        })
+                      }
+                    >
+                      Same hours on all dates
+                    </Button>
+                  }
+                />
+                <AvailabilityCalendar
+                  dates={dates}
+                  start={gridStart}
+                  end={gridEnd}
+                  open={openTimes}
+                  value={availability}
+                  onChange={paintFree}
+                  onBlockClick={stableSelectFreeBlock}
+                  isEditing={isEditingFree}
+                  onBlockDoubleClick={stableRemoveFreeBlock}
+                  disabled={saveState === "saving"}
+                />
+                {saveError && (
+                  <div className="error-message" role="alert">
+                    <Icon name="alert" size={18} />
+                    {saveError}
+                  </div>
+                )}
+                <div className="action-footer availability-footer">
+                  <div className="selection-summary">
+                    <strong>
+                      {selectedSlots ? `${selectedSlots / 4} hours selected` : "No times selected"}
+                    </strong>
+                    <span>
+                      {saveState === "editing" ? (
+                        "Unsaved changes"
+                      ) : saveState === "error" ? (
+                        "Not saved"
+                      ) : saveState === "saving" ? (
+                        "Saving…"
+                      ) : demoMode ? (
+                        <button className="inline-link" onClick={useExample}>
+                          Try example availability
+                        </button>
+                      ) : null}
+                    </span>
+                  </div>
+                  <Button
+                    onClick={() => void submitAvailability()}
+                    disabled={saveState === "saving"}
+                  >
+                    {saveState === "saving" ? (
+                      <>
+                        <span className="spinner" />
+                        Saving availability…
+                      </>
+                    ) : (
+                      <>
+                        {saveState === "error" ? "Try submitting again" : "Submit availability"}
+                        <Icon name="arrow" size={18} />
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {view === "results" && (
+              <div className="results-view">
+                <EventSummary title={title} dates={dates} duration={duration} />
+                <div className="results-layout">
+                  <div className="results-main">
+                    {(snapshot || loadingResults) && !resultsError && (
+                      <section className="nearest-panel" aria-label="Nearest time everyone is free">
+                        <div className="nearest-heading">
                           <div>
-                            <strong>{person.name}</strong>
-                            <span>
-                              <Icon name="check" size={14} />
-                              Availability submitted
-                            </span>
+                            <p className="nearest-kicker">Nearest time everyone is free</p>
                           </div>
                         </div>
-                      ))
-                    ) : (
-                      <p className="field-note">No responses yet</p>
+                        {loadingResults && (
+                          <p className="nearest-loading" role="status">
+                            <span className="spinner" />
+                            Finding the earliest time…
+                          </p>
+                        )}
+                        {snapshot && !loadingResults && (
+                          <div className="nearest-result" role="status">
+                            {nearest ? (
+                              <>
+                                <strong className="nearest-time">
+                                  {dateLabel(nearest.date, {
+                                    weekday: "long",
+                                    day: "numeric",
+                                    month: "long",
+                                  })}
+                                  , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
+                                </strong>
+                                {nearestMinutes < duration && (
+                                  <Button
+                                    variant="text"
+                                    onClick={() => {
+                                      setDuration(nearestMinutes);
+                                      setDurationValid(true);
+                                      setDurationControlKey((key) => key + 1);
+                                    }}
+                                  >
+                                    Use {nearestMinutes} minutes instead
+                                  </Button>
+                                )}
+                              </>
+                            ) : (
+                              <>
+                                <strong className="nearest-time">None</strong>
+                                <p>
+                                  {snapshot.length
+                                    ? `There is no time when all ${snapshot.length} respondents are free.`
+                                    : "No submitted responses yet."}
+                                </p>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </section>
                     )}
+                    <section className="results-paper">
+                      <div className="results-paper-heading">
+                        <h2>Shared study times</h2>
+                        <Button
+                          onClick={() => void requestResults()}
+                          disabled={loadingResults || !responses.length}
+                        >
+                          {loadingResults ? (
+                            <>
+                              <span className="spinner" />
+                              Finding times…
+                            </>
+                          ) : (
+                            <>
+                              <Icon name={snapshot ? "refresh" : "chart"} size={21} />
+                              {snapshot ? "Update results" : "View results"}
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      {resultsError && (
+                        <div className="error-message" role="alert">
+                          <Icon name="alert" size={19} />
+                          <span>
+                            Couldn’t retrieve responses.{" "}
+                            {snapshot
+                              ? "Your previous results are unchanged."
+                              : "Please try again."}
+                          </span>
+                        </div>
+                      )}
+                      {loadingResults ? (
+                        <div className="results-empty" role="status">
+                          <div className="loading-ring" />
+                          <h3>Finding a time for everyone…</h3>
+                          <p>Checking every response, for the whole session.</p>
+                        </div>
+                      ) : !snapshot ? (
+                        <div className="results-empty">
+                          <h3>{responses.length ? "Results not loaded" : "No responses yet"}</h3>
+                          <p>
+                            {responses.length
+                              ? "Click “View results” to find times that fit everyone."
+                              : "Share the invitation link with your group."}
+                          </p>
+                          {!responses.length && (
+                            <Button variant="secondary" onClick={() => navigate("share")}>
+                              Share invitation
+                            </Button>
+                          )}
+                        </div>
+                      ) : !snapshot.length ? (
+                        <div className="results-empty">
+                          <h3>No submitted responses</h3>
+                          <p>Share your invitation, then update results.</p>
+                        </div>
+                      ) : !matches.length ? (
+                        <div className="no-match-state">
+                          <h3>No shared {duration}-minute time</h3>
+                          <p>
+                            No interval fits all <strong>{snapshot.length} respondents</strong>.
+                          </p>
+                          <span>
+                            Try a shorter duration, or explore individual availability below.
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="match-results">
+                          <div className="match-success">
+                            <div>
+                              <h3>
+                                {matches.length}{" "}
+                                {matches.length === 1 ? "time works" : "times work"} for everyone
+                              </h3>
+                            </div>
+                          </div>
+                          {[...new Set(matches.map((m) => m.date))].map((date) => (
+                            <section className="date-result" key={date}>
+                              <h3>
+                                {dateLabel(date, {
+                                  weekday: "long",
+                                  day: "numeric",
+                                  month: "long",
+                                })}
+                              </h3>
+                              <div className="date-options">
+                                {matches
+                                  .filter((m) => m.date === date)
+                                  .map((match) => (
+                                    <div className="match-slot" key={match.start}>
+                                      <div>
+                                        <span className="match-time">
+                                          <strong>
+                                            {timeLabel(match.start)} <span>–</span>{" "}
+                                            {timeLabel(match.end)}
+                                          </strong>
+                                        </span>
+                                        <span className="match-duration">{duration} minutes</span>
+                                      </div>
+                                      <span className="everyone-label">
+                                        <Icon name="check" size={17} />
+                                        {snapshot.length === 1
+                                          ? "Available"
+                                          : `All ${snapshot.length} available`}
+                                      </span>
+                                    </div>
+                                  ))}
+                              </div>
+                            </section>
+                          ))}
+                        </div>
+                      )}
+                      {snapshot && !loadingResults && (
+                        <p className="results-caption">
+                          <Icon name="check" size={16} />
+                          Based on {snapshot.length} submitted{" "}
+                          {snapshot.length === 1 ? "response" : "responses"} · Updated at{" "}
+                          {updatedAt}
+                          <span>Europe/Amsterdam</span>
+                        </p>
+                      )}
+                      {responsesChanged && (
+                        <div className="refresh-notice">
+                          <Icon name="refresh" size={18} />
+                          Responses changed. Click “Update results” to refresh.
+                        </div>
+                      )}
+                    </section>
+                    <section className="individual-panel">
+                      <button
+                        className="individual-toggle"
+                        aria-label="View individual availability"
+                        onClick={() => setIndividualOpen(!individualOpen)}
+                        aria-expanded={individualOpen}
+                      >
+                        <span>
+                          View individual availability
+                          <span className="read-only-label">Read-only</span>
+                        </span>
+                        <Icon
+                          name="chevron"
+                          size={20}
+                          className={individualOpen ? "rotate-180" : ""}
+                        />
+                      </button>
+                      {individualOpen && (
+                        <div className="individual-content">
+                          {displayedResponses.length ? (
+                            <div className="individual-list">
+                              {displayedResponses.map((person) => {
+                                const grouped = availabilityRanges(
+                                  person.availability,
+                                  dates,
+                                  windowStart,
+                                  windowEnd,
+                                  openTimes,
+                                );
+                                return (
+                                  <section className="individual-person" key={person.id}>
+                                    <h3>{person.name}</h3>
+                                    {grouped.length ? (
+                                      <dl>
+                                        {grouped.map(({ date, ranges }) => (
+                                          <div key={date}>
+                                            <dt>
+                                              {dateLabel(date, {
+                                                weekday: "short",
+                                                day: "numeric",
+                                                month: "short",
+                                              })}
+                                            </dt>
+                                            <dd>
+                                              {ranges
+                                                .map(
+                                                  (range) =>
+                                                    `${timeLabel(range.start)}–${timeLabel(range.end)}`,
+                                                )
+                                                .join(", ")}
+                                            </dd>
+                                          </div>
+                                        ))}
+                                      </dl>
+                                    ) : (
+                                      <p>No availability</p>
+                                    )}
+                                  </section>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <p className="field-note">No submitted availability yet.</p>
+                          )}
+                        </div>
+                      )}
+                    </section>
                   </div>
-                  <p className="responses-note">
-                    <Icon name="info" size={17} />
-                    <span>
-                      New responses are retrieved only when you click “
-                      {snapshot ? "Update" : "View"} results”.
-                    </span>
-                  </p>
-                </section>
-              </aside>
-            </div>
-          </div>
+                  <aside className="results-sidebar">
+                    <section className="duration-card">
+                      <label className="field-label" htmlFor="results-duration">
+                        Session duration
+                      </label>
+                      <DurationStepper
+                        key={`results-${durationControlKey}`}
+                        value={duration}
+                        onChange={setDuration}
+                        onValidityChange={setDurationValid}
+                        id="results-duration"
+                      />
+                      <p className="recalculate-note">
+                        Changing duration recalculates the responses shown here.
+                      </p>
+                    </section>
+                    <section className="response-line">
+                      <div className="responses-heading">
+                        <h2>Submitted responses</h2>
+                        <span className="response-count">{displayedResponses.length}</span>
+                      </div>
+                      <div className="respondent-list">
+                        {displayedResponses.length ? (
+                          displayedResponses.map((person) => (
+                            <div className="respondent" key={person.id}>
+                              <div>
+                                <strong>{person.name}</strong>
+                                <span>
+                                  <Icon name="check" size={14} />
+                                  Availability submitted
+                                </span>
+                              </div>
+                            </div>
+                          ))
+                        ) : (
+                          <p className="field-note">No responses yet</p>
+                        )}
+                      </div>
+                      <p className="responses-note">
+                        <Icon name="info" size={17} />
+                        <span>
+                          New responses are retrieved only when you click “
+                          {snapshot ? "Update" : "View"} results”.
+                        </span>
+                      </p>
+                    </section>
+                  </aside>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </main>
       {demoMode && (
