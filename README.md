@@ -63,7 +63,6 @@ src/App.tsx                All screens: create, share, availability (grid + drag
 src/components/
   PlannerControls.tsx      Duration stepper and 24h clock time fields
   Icons.tsx                Inline line icons
-  useEdgeScroll.ts         Auto-scroll a box while dragging near its edge (12-month calendar)
 src/planner.ts             Pure logic: slots, matching (findMatches), ranges, validation
 src/planner.test.mjs       Node unit tests for planner.ts
 src/index.css              All styling (Tailwind v4 import + plain CSS classes)
