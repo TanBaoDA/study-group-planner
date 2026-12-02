@@ -262,7 +262,8 @@ export function shiftDate(date: string, days: number) {
 
 /** Week number (counting Monday-based weeks) and weekday (0 = Monday) of an ISO date. */
 function weekCell(date: string) {
-  const days = Math.round(Date.parse(`${date}T12:00:00Z`) / 86_400_000);
+  // Midnight UTC, so the day count is exact (noon would round up to the next day).
+  const days = Date.parse(`${date}T00:00:00Z`) / 86_400_000;
   // 1 January 1970 was a Thursday, so shift by 3 to make weeks start on Monday.
   return { week: Math.floor((days + 3) / 7), weekday: (days + 3) % 7 };
 }
