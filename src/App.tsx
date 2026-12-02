@@ -216,9 +216,15 @@ function MonthPicker({
   /** After the first response the dates can't change (see D1); days can still be focused and read. */
   locked?: boolean;
 }) {
-  // Start at the month of the earliest picked day (September 2026 in the demo).
+  // Start at the month of the earliest picked day (September 2026 in the demo),
+  // or at this month when nothing is picked yet.
   const [first] = useState(() => {
-    const [year, month] = ([...dates].sort()[0] ?? DEFAULT_DATES[0]).split("-").map(Number);
+    const earliest = [...dates].sort()[0];
+    if (!earliest) {
+      const now = new Date();
+      return { year: now.getFullYear(), month: now.getMonth() };
+    }
+    const [year, month] = earliest.split("-").map(Number);
     return { year, month: month - 1 };
   });
   const firstDate = isoDate(first.year, first.month, 1);
@@ -1173,8 +1179,9 @@ export default function App() {
     if (live && !new URLSearchParams(window.location.search).get("event")) return "create";
     return wanted;
   });
-  const [title, setTitle] = useState("Microeconomics study session");
-  const [dates, setDates] = useState<string[]>(DEFAULT_DATES);
+  // A real event starts blank; the demo (?demo=1) keeps its example event.
+  const [title, setTitle] = useState(live ? "" : "Microeconomics study session");
+  const [dates, setDates] = useState<string[]>(live ? [] : DEFAULT_DATES);
   const [start, setStart] = useState(480);
   const [end, setEnd] = useState(1320);
   const [duration, setDuration] = useState(90);
