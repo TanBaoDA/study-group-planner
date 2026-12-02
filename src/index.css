@@ -2167,3 +2167,63 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Drag across days in the month picker without selecting text. */
+.month-grid {
+  touch-action: none;
+  user-select: none;
+}
+
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nearest-panel {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.nearest-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nearest-heading .btn {
+  font-size: 14px;
+}
+
+.nearest-heading h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.nearest-heading p,
+.nearest-result p {
+  margin-top: 4px;
+  color: #666;
+  font-size: 14px;
+}
+
+.nearest-result {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.nearest-result strong {
+  font-size: 16px;
+}
+
+.nearest-result .btn-text {
+  margin-top: 8px;
+  background: transparent;
+}

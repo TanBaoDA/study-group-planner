@@ -8,6 +8,7 @@ import {
   countSlots,
   dateLabel,
   exampleResponses,
+  findEarliestSharedTime,
   findMatches,
   slotsBetween,
   timeLabel,
@@ -24,6 +25,7 @@ function Button({
   disabled = false,
   type = "button",
   className = "",
+  "aria-expanded": ariaExpanded,
 }: {
   children: ReactNode;
   onClick?: () => void;
@@ -31,10 +33,12 @@ function Button({
   disabled?: boolean;
   type?: "button" | "submit";
   className?: string;
+  "aria-expanded"?: boolean;
 }) {
   return (
     <button
       type={type}
+      aria-expanded={ariaExpanded}
       onClick={onClick}
       disabled={disabled}
       className={`btn btn-${variant} ${className}`}
@@ -87,6 +91,52 @@ function MonthPicker({
   const [year, setYear] = useState(2026);
   const start = (new Date(year, month, 1).getDay() + 6) % 7;
   const days = new Date(year, month + 1, 0).getDate();
+  const drag = useRef<{
+    anchor: number;
+    selecting: boolean;
+    original: string[];
+    last: number;
+  } | null>(null);
+  useEffect(() => {
+    const stop = () => {
+      drag.current = null;
+    };
+    window.addEventListener("pointerup", stop);
+    window.addEventListener("pointercancel", stop);
+    return () => {
+      window.removeEventListener("pointerup", stop);
+      window.removeEventListener("pointercancel", stop);
+    };
+  }, []);
+  const dateOf = (day: number) =>
+    `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  // Dragging selects (or, when starting on a selected day, clears) the rectangle of
+  // days between the start and current day: same weekdays, across weeks.
+  const applyDrag = (day: number) => {
+    const state = drag.current;
+    if (!state || state.last === day) return;
+    state.last = day;
+    const cell = (d: number) => ({
+      row: Math.floor((start + d - 1) / 7),
+      col: (start + d - 1) % 7,
+    });
+    const a = cell(state.anchor);
+    const b = cell(day);
+    const next = new Set(state.original);
+    for (let d = 1; d <= days; d++) {
+      const { row, col } = cell(d);
+      if (
+        row >= Math.min(a.row, b.row) &&
+        row <= Math.max(a.row, b.row) &&
+        col >= Math.min(a.col, b.col) &&
+        col <= Math.max(a.col, b.col)
+      ) {
+        if (state.selecting) next.add(dateOf(d));
+        else next.delete(dateOf(d));
+      }
+    }
+    onChange([...next].sort());
+  };
   const moveMonth = (n: number) => {
     const next = new Date(year, month + n, 1);
     setMonth(next.getMonth());
@@ -117,7 +167,16 @@ function MonthPicker({
           </button>
         </div>
       </div>
-      <div className="month-grid">
+      <div
+        className="month-grid"
+        onPointerMove={(e) => {
+          if (!drag.current) return;
+          const cell = document
+            .elementFromPoint(e.clientX, e.clientY)
+            ?.closest<HTMLElement>("[data-month-day]");
+          if (cell?.dataset.monthDay) applyDrag(Number(cell.dataset.monthDay));
+        }}
+      >
         {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
           <span className="weekday" key={day}>
             {day}
@@ -127,7 +186,7 @@ function MonthPicker({
           <span key={`blank-${i}`} />
         ))}
         {Array.from({ length: days }, (_, i) => {
-          const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(i + 1).padStart(2, "0")}`;
+          const date = dateOf(i + 1);
           const selected = dates.includes(date);
           return (
             <button
@@ -136,9 +195,19 @@ function MonthPicker({
               className={`month-day ${selected ? "is-selected" : ""} ${(start + i) % 7 > 4 ? "weekend" : ""}`}
               aria-label={`${dateLabel(date, { day: "numeric", month: "long", year: "numeric" })}${selected ? ", selected" : ""}`}
               aria-pressed={selected}
-              onClick={() =>
-                onChange(selected ? dates.filter((d) => d !== date) : [...dates, date].sort())
-              }
+              data-month-day={i + 1}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                e.currentTarget.releasePointerCapture?.(e.pointerId);
+                drag.current = { anchor: i + 1, selecting: !selected, original: dates, last: 0 };
+                applyDrag(i + 1);
+              }}
+              onClick={(e) => {
+                // Pointer clicks are handled by the drag above; this keeps the keyboard working.
+                if (e.detail === 0)
+                  onChange(selected ? dates.filter((d) => d !== date) : [...dates, date].sort());
+              }}
             >
               {i + 1}
               {selected && <span className="date-dot" />}
@@ -482,6 +551,7 @@ export default function App() {
   const [loadingResults, setLoadingResults] = useState(false);
   const [resultsError, setResultsError] = useState(false);
   const [individualOpen, setIndividualOpen] = useState(false);
+  const [nearestOpen, setNearestOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
   const [failSave, setFailSave] = useState(false);
   const [failResults, setFailResults] = useState(false);
@@ -499,6 +569,11 @@ export default function App() {
     () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd),
     [snapshot, dates, duration, windowStart, windowEnd],
   );
+  const nearest = useMemo(
+    () => findEarliestSharedTime(snapshot || [], dates, windowStart, windowEnd),
+    [snapshot, dates, windowStart, windowEnd],
+  );
+  const nearestMinutes = nearest ? nearest.end - nearest.start : 0;
   const displayedResponses = snapshot ?? responses;
   const responsesChanged =
     snapshot !== null && JSON.stringify(snapshot) !== JSON.stringify(responses);
@@ -545,17 +620,21 @@ export default function App() {
     setSaveState("idle");
     navigate("share");
   };
-  const copyLink = async (kind: "invitation" | "organiser") => {
+  const shareLink = (kind: "invitation" | "organiser") => {
     const url = new URL(window.location.href);
     url.search =
       kind === "invitation"
         ? "?view=availability&event=study-session"
         : "?view=results&manage=private-demo";
+    return url.href;
+  };
+  const copyLink = async (kind: "invitation" | "organiser") => {
+    const href = shareLink(kind);
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url.href);
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(href);
       else {
         const field = document.createElement("textarea");
-        field.value = url.href;
+        field.value = href;
         document.body.appendChild(field);
         field.select();
         const success = document.execCommand("copy");
@@ -814,7 +893,10 @@ export default function App() {
                 <div className="dates-heading">
                   <h2>Candidate dates</h2>
                 </div>
-                <p className="field-note">Select all the dates your group could meet.</p>
+                <p className="field-note">
+                  Select all the dates your group could meet. Click a day, or drag across several
+                  days.
+                </p>
                 <MonthPicker dates={dates} onChange={setDates} />
               </section>
             </div>
@@ -895,10 +977,22 @@ export default function App() {
                     onFocus={(e) => e.target.select()}
                   />
                 </div>
-                <Button variant="secondary" onClick={() => void copyLink("organiser")}>
-                  <Icon name={copied === "organiser" ? "check" : "copy"} size={18} />
-                  {copied === "organiser" ? "Link copied" : "Copy organiser link"}
-                </Button>
+                <div className="link-actions">
+                  <Button variant="secondary" onClick={() => void copyLink("organiser")}>
+                    <Icon name={copied === "organiser" ? "check" : "copy"} size={18} />
+                    {copied === "organiser" ? "Link copied" : "Copy organiser link"}
+                  </Button>
+                  <a
+                    className="btn btn-secondary"
+                    href={shareLink("organiser")}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="Open organiser link (opens in a new tab)"
+                  >
+                    <Icon name="external" size={18} />
+                    Open organiser link
+                  </a>
+                </div>
               </div>
               {copied === "organiser" && (
                 <p className="copy-feedback" role="status">
@@ -1221,6 +1315,73 @@ export default function App() {
                     <div className="refresh-notice">
                       <Icon name="refresh" size={18} />
                       Responses changed. Click “Update results” to refresh.
+                    </div>
+                  )}
+                </section>
+                <section className="nearest-panel">
+                  <div className="nearest-heading">
+                    <div>
+                      <h2>Nearest time everyone is free</h2>
+                      <p>The earliest moment on your dates when all respondents are available.</p>
+                    </div>
+                    <Button
+                      variant="secondary"
+                      aria-expanded={nearestOpen}
+                      disabled={loadingResults || (!snapshot && !responses.length)}
+                      onClick={async () => {
+                        if (nearestOpen) {
+                          setNearestOpen(false);
+                          return;
+                        }
+                        if (!snapshot) await requestResults();
+                        setNearestOpen(true);
+                      }}
+                    >
+                      <Icon name="clock" size={18} />
+                      {nearestOpen ? "Hide nearest time" : "Show nearest time"}
+                    </Button>
+                  </div>
+                  {nearestOpen && snapshot && !loadingResults && (
+                    <div className="nearest-result" role="status">
+                      {nearest ? (
+                        <>
+                          <strong>
+                            {dateLabel(nearest.date, {
+                              weekday: "long",
+                              day: "numeric",
+                              month: "long",
+                            })}
+                            , {timeLabel(nearest.start)}–{timeLabel(nearest.end)}
+                          </strong>
+                          <p>
+                            Everyone has {nearestMinutes} minutes free
+                            {nearestMinutes >= duration
+                              ? `, enough for your ${duration}-minute session.`
+                              : `. That is shorter than your ${duration}-minute session.`}
+                          </p>
+                          {nearestMinutes < duration && (
+                            <Button
+                              variant="text"
+                              onClick={() => {
+                                setDuration(nearestMinutes);
+                                setDurationValid(true);
+                                setDurationControlKey((key) => key + 1);
+                              }}
+                            >
+                              Use {nearestMinutes} minutes instead
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <strong>None</strong>
+                          <p>
+                            {snapshot.length
+                              ? `There is no time when all ${snapshot.length} respondents are free.`
+                              : "No submitted responses yet."}
+                          </p>
+                        </>
+                      )}
                     </div>
                   )}
                 </section>

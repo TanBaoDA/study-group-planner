@@ -11,6 +11,7 @@ const {
   exampleResponses,
   availabilityRanges,
   findMatches,
+  findEarliestSharedTime,
   slotsBetween,
   countSlots,
   timeLabel,
@@ -125,4 +126,47 @@ test("individual availability merges consecutive quarter-hours into date ranges"
     ],
   );
   assert.deepEqual(availabilityRanges({}, DEFAULT_DATES, 480, 1320), []);
+});
+
+test("earliest shared time: the first block where everyone is free, at its full length", () => {
+  const responses = exampleResponses(DEFAULT_DATES);
+  // The 90-minute session does not fit, but everyone has 60 minutes free on day 2.
+  assert.deepEqual(findEarliestSharedTime(responses, DEFAULT_DATES, 480, 1320), {
+    date: day,
+    start: 840,
+    end: 900,
+  });
+});
+
+test("earliest shared time prefers the earliest date, then the earliest time", () => {
+  const first = DEFAULT_DATES[0];
+  const responses = [
+    { id: "a", availability: { [first]: slotsBetween(900, 930), [day]: slotsBetween(480, 600) } },
+    { id: "b", availability: { [first]: slotsBetween(600, 960), [day]: slotsBetween(480, 600) } },
+  ];
+  assert.deepEqual(findEarliestSharedTime(responses, [day, first], 480, 1320), {
+    date: first,
+    start: 900,
+    end: 930,
+  });
+});
+
+test("earliest shared time is cut to the survey window and is null when nobody overlaps", () => {
+  const responses = [{ id: "a", availability: { [day]: slotsBetween(420, 540) } }];
+  assert.deepEqual(findEarliestSharedTime(responses, [day], 480, 1320), {
+    date: day,
+    start: 480,
+    end: 540,
+  });
+  assert.deepEqual(findEarliestSharedTime(responses, [day], 0, 450), {
+    date: day,
+    start: 420,
+    end: 450,
+  });
+  const apart = [
+    { id: "a", availability: { [day]: slotsBetween(480, 540) } },
+    { id: "b", availability: { [day]: slotsBetween(540, 600) } },
+  ];
+  assert.equal(findEarliestSharedTime(apart, [day], 480, 1320), null);
+  assert.equal(findEarliestSharedTime([], DEFAULT_DATES, 0, 1440), null);
 });

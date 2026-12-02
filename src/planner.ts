@@ -152,6 +152,39 @@ export function findMatches(
   return matches;
 }
 
+/**
+ * The earliest time on the candidate dates when every respondent is free.
+ * The block is extended for as long as everyone stays free, so its length tells the
+ * organiser how much shared time there is ("Everyone has 30 minutes free"), even when
+ * it is shorter than the planned session.
+ */
+export function findEarliestSharedTime(
+  responses: Respondent[],
+  dates: string[],
+  start: number,
+  end: number,
+): Match | null {
+  if (!responses.length) return null;
+  const firstSlot = Math.ceil(start / SLOT_MINUTES);
+  const lastSlot = Math.floor(end / SLOT_MINUTES);
+  for (const date of [...dates].sort()) {
+    let blockStart: number | null = null;
+    for (let slot = firstSlot; slot < lastSlot; slot++) {
+      const everyoneFree = responses.every((person) =>
+        (person.availability[date] || []).includes(slot),
+      );
+      if (everyoneFree && blockStart === null) blockStart = slot;
+      if (!everyoneFree && blockStart !== null) {
+        return { date, start: blockStart * SLOT_MINUTES, end: slot * SLOT_MINUTES };
+      }
+    }
+    if (blockStart !== null) {
+      return { date, start: blockStart * SLOT_MINUTES, end: lastSlot * SLOT_MINUTES };
+    }
+  }
+  return null;
+}
+
 export function countSlots(
   availability: Availability,
   dates: string[],
