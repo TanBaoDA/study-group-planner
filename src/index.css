@@ -3347,3 +3347,42 @@ h2,
 .page-heading h1 {
   -webkit-text-stroke: 0.5px currentColor;
 }
+
+/* Create after the first response: dates and open times are read-only (D1). */
+.locked-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: var(--peach);
+  color: var(--peach-ink);
+  border-radius: var(--radius);
+}
+
+.locked-note svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.locked-note p {
+  flex: 1;
+  margin: 0;
+}
+
+.locked-note .inline-link {
+  flex: none;
+  color: var(--peach-ink);
+}
+
+.month-picker.is-locked .month-day {
+  cursor: default;
+}
+
+.month-picker.is-locked .month-day:not(.is-selected) {
+  color: var(--faint);
+}
+
+.month-picker.is-locked .month-day:not(.is-selected):hover {
+  background: transparent;
+}

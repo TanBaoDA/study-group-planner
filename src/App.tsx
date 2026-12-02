@@ -215,11 +215,14 @@ function MonthPicker({
   dates,
   editing = [],
   onChange,
+  locked = false,
 }: {
   dates: string[];
   /** Days whose blocks are selected to edit in the grid. */
   editing?: string[];
   onChange: (dates: string[]) => void;
+  /** After the first response the dates can't change (see D1); days can still be focused and read. */
+  locked?: boolean;
 }) {
   // Start at the month of the earliest picked day (September 2026 in the demo).
   const [first] = useState(() => {
@@ -297,7 +300,7 @@ function MonthPicker({
     scrollRef.current?.querySelector<HTMLElement>(`[data-month-date="${next}"]`)?.focus();
   };
   return (
-    <div className="month-picker">
+    <div className={`month-picker ${locked ? "is-locked" : ""}`}>
       <div
         className="month-scroll"
         ref={scrollRef}
@@ -336,12 +339,13 @@ function MonthPicker({
                       data-month-date={date}
                       tabIndex={date === tabDay ? 0 : -1}
                       className={`month-day ${selected ? "is-selected" : ""} ${isEditing ? "is-editing" : ""} ${(start + i) % 7 > 4 ? "weekend" : ""}`}
-                      aria-label={`${dateLabel(date, { day: "numeric", month: "long", year: "numeric" })}${selected ? ", picked. Click to remove" : ". Click to add"}`}
+                      aria-label={`${dateLabel(date, { day: "numeric", month: "long", year: "numeric" })}${locked ? (selected ? ", picked" : "") : selected ? ", picked. Click to remove" : ". Click to add"}`}
                       aria-pressed={selected}
+                      aria-disabled={locked || undefined}
                       onFocus={() => setFocusDay(date)}
                       onKeyDown={(e) => moveFocus(e, date)}
                       onPointerDown={(e) => {
-                        if (e.button !== 0) return;
+                        if (e.button !== 0 || locked) return;
                         e.preventDefault();
                         e.currentTarget.releasePointerCapture?.(e.pointerId);
                         drag.current = {
@@ -355,7 +359,7 @@ function MonthPicker({
                       }}
                       onClick={(e) => {
                         // Pointer clicks are handled by the drag above; this keeps the keyboard working.
-                        if (e.detail === 0)
+                        if (e.detail === 0 && !locked)
                           onChange(
                             selected ? dates.filter((d) => d !== date) : [...dates, date].sort(),
                           );
@@ -647,6 +651,8 @@ const OPEN_TIMES_LABELS = {
   empty: "Closed",
   hint: "Drag to open or close · Double-click a block to remove it · × removes a date",
 };
+
+const LOCKED_TIMES_LABELS = { ...OPEN_TIMES_LABELS, hint: "Locked after the first response" };
 
 /** 22 quarter-hours -> "5 h 30 min". */
 function formatHours(slots: number) {
@@ -1056,7 +1062,13 @@ const CalendarRow = memo(function CalendarRow({
           </>
         );
         return readOnly ? (
-          <div key={date} className={className} aria-label={label}>
+          <div
+            key={date}
+            className={className}
+            aria-label={label}
+            data-date={date}
+            data-slot={slot}
+          >
             {content}
           </div>
         ) : (
@@ -1147,7 +1159,7 @@ export default function App() {
   const [duration, setDuration] = useState(90);
   const [durationValid, setDurationValid] = useState(true);
   const [durationControlKey, setDurationControlKey] = useState(0);
-  const [created, setCreated] = useState(Boolean(initialView));
+  const [created, setCreated] = useState(Boolean(initialView) && initialView !== "create");
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
   const [copied, setCopied] = useState("");
@@ -1378,6 +1390,19 @@ export default function App() {
   );
   const nearestMinutes = nearest ? nearest.end - nearest.start : 0;
   const displayedResponses = snapshot ?? responses;
+  // D1: once someone has answered, the candidate dates and open times stay fixed, so every
+  // response is about the same times. The title and the session duration can still change.
+  const datesLocked = created && responses.length > 0;
+  const startNewEvent = () => {
+    setCreated(false);
+    setResponses([]);
+    setSnapshot(null);
+    setAvailability({});
+    setName("");
+    setSaveState("idle");
+    setSaveError("");
+    setCreateError("");
+  };
   const responsesChanged =
     snapshot !== null && JSON.stringify(snapshot) !== JSON.stringify(responses);
   const times = Array.from({ length: 97 }, (_, i) => i * SLOT_MINUTES);
@@ -1515,6 +1540,12 @@ export default function App() {
       setCreateError("Select at least one candidate date.");
       return;
     }
+    if (datesLocked) {
+      // Dates and open times are fixed; keep the responses and go back to sharing.
+      setCreateError("");
+      navigate("share");
+      return;
+    }
     const short = datesTooShort(dates, duration, openTimes);
     if (short.length) {
       setCreateError(
@@ -1579,7 +1610,9 @@ export default function App() {
       return;
     }
     if (!selectedSlots) {
-      setSaveError("Select at least one available time, or enter a time range.");
+      setSaveError(
+        "Select at least one available time: drag in the grid, or use “Same hours on all dates”.",
+      );
       return;
     }
     setSaveState("saving");
@@ -1760,37 +1793,72 @@ export default function App() {
                     Sets the hours your group can mark, not your own free times.
                   </p>
                 </div>
-                <p className="field-note">
-                  Click or drag to pick dates, then set each date's hours in the grid.
-                </p>
+                {datesLocked ? (
+                  <div className="locked-note" role="status">
+                    <Icon name="lock" size={16} />
+                    <p>
+                      <strong>
+                        Dates and times are locked: {responses.length}{" "}
+                        {responses.length === 1 ? "person has" : "people have"} answered.
+                      </strong>{" "}
+                      Changing them would make those answers wrong. You can still change the title
+                      and the session duration.
+                    </p>
+                    <button type="button" className="inline-link" onClick={startNewEvent}>
+                      Start a new event instead
+                    </button>
+                  </div>
+                ) : (
+                  <p className="field-note">
+                    Click or drag to pick dates, then set each date's hours in the grid.
+                  </p>
+                )}
                 <div className="dates-layout">
-                  <MonthPicker dates={dates} editing={editingDates} onChange={pickDates} />
+                  <MonthPicker
+                    dates={dates}
+                    editing={editingDates}
+                    onChange={pickDates}
+                    locked={datesLocked}
+                  />
                   <div className="open-times">
-                    <HoursBar
-                      label="Hours for the selected blocks"
-                      editing={editing}
-                      onEdit={setEditing}
-                      onApply={applyHours}
-                      onRemove={removeSelectedBlocks}
-                      allTitle="Hours for all dates"
-                      allNote="Replaces the times of every date. New dates get these hours too."
-                      allApply="Apply to all dates"
-                      undo={undo}
-                      onUndo={restoreUndo}
-                      idleAction={
-                        <Button
-                          variant="secondary"
-                          disabled={!dates.length}
-                          onClick={() =>
-                            setEditing({ all: true, blocks: [], from: start, to: end })
-                          }
-                        >
-                          <Icon name="clock" size={16} />
-                          Set hours for all dates
-                        </Button>
-                      }
-                    />
-                    {dates.length ? (
+                    {!datesLocked && (
+                      <HoursBar
+                        label="Hours for the selected blocks"
+                        editing={editing}
+                        onEdit={setEditing}
+                        onApply={applyHours}
+                        onRemove={removeSelectedBlocks}
+                        allTitle="Hours for all dates"
+                        allNote="Replaces the times of every date. New dates get these hours too."
+                        allApply="Apply to all dates"
+                        undo={undo}
+                        onUndo={restoreUndo}
+                        idleAction={
+                          <Button
+                            variant="secondary"
+                            disabled={!dates.length}
+                            onClick={() =>
+                              setEditing({ all: true, blocks: [], from: start, to: end })
+                            }
+                          >
+                            <Icon name="clock" size={16} />
+                            Set hours for all dates
+                          </Button>
+                        }
+                      />
+                    )}
+                    {dates.length && datesLocked ? (
+                      <AvailabilityCalendar
+                        dates={grid.dates}
+                        start={0}
+                        end={1440}
+                        scrollTo={windowStart}
+                        value={grid.openTimes}
+                        onChange={paintFromGrid}
+                        readOnly
+                        labels={LOCKED_TIMES_LABELS}
+                      />
+                    ) : dates.length ? (
                       <AvailabilityCalendar
                         dates={grid.dates}
                         start={0}
@@ -1828,8 +1896,8 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <Icon name="calendar-plus" size={22} />
-                    Create event
+                    <Icon name={datesLocked ? "check" : "calendar-plus"} size={22} />
+                    {datesLocked ? "Save changes" : "Create event"}
                     <Icon name="arrow" size={19} />
                   </>
                 )}
