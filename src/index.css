@@ -2227,3 +2227,33 @@
   margin-top: 8px;
   background: transparent;
 }
+
+/* Create event: title, duration and default times on top, candidate dates below. */
+.create-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.event-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+}
+
+.event-fields .timezone-note {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.dates-field .month-picker {
+  max-width: 640px;
+}
+
+@media (max-width: 1050px) {
+  .event-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .event-fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}
