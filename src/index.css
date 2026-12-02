@@ -3390,3 +3390,15 @@ h2,
   margin-right: 8px;
   color: var(--faint);
 }
+
+/* Live mode: loading or missing event. */
+.event-status {
+  padding: 48px 0;
+}
+
+.event-status p {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
