@@ -110,7 +110,6 @@ export function DurationStepper({
         </button>
       </div>
       <p id={`${id}-hint`} className="duration-hint">
-        <Icon name="clock" size={16} />
         {validDraft ? durationDescription(Number(draft)) : "15–1440 minutes, in 15-minute steps"}
       </p>
       {error && (
@@ -164,7 +163,6 @@ export function ClockTimeField({
     <div className={`clock-field ${error ? "has-error" : ""}`}>
       <label htmlFor={id}>{label}</label>
       <div className="clock-input">
-        <Icon name="clock" size={19} />
         <input
           id={id}
           aria-label={`Survey window ${label.toLowerCase()}`}

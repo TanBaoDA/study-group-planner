@@ -78,18 +78,9 @@ function EventSummary({
       <div>
         <strong>{title || "Untitled study session"}</strong>
         <p>
-          <span>
-            <Icon name="calendar" size={16} />
-            {dates.length} candidate dates
-          </span>
-          <span>
-            <Icon name="clock" size={16} />
-            {duration} minutes
-          </span>
-          <span>
-            <Icon name="globe" size={16} />
-            Europe/Amsterdam
-          </span>
+          <span>{dates.length} candidate dates</span>
+          <span>{duration} minutes</span>
+          <span>Europe/Amsterdam</span>
         </p>
       </div>
     </div>
@@ -882,7 +873,6 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
     <div className={`availability-calendar ${readOnly ? "read-only" : ""}`}>
       <div className="calendar-toolbar">
         <div className="flex items-center gap-2">
-          <Icon name="calendar" size={17} />
           <strong>
             {visibleDates.length
               ? `${dateLabel(visibleDates[0], { day: "numeric", month: "short" })} – ${dateLabel(visibleDates[visibleDates.length - 1], { day: "numeric", month: "short", year: "numeric" })}`
@@ -891,7 +881,7 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
         </div>
         {(sideways.canLeft || sideways.canRight) && (
           <div className="date-pagination">
-            <span>{dates.length} dates · scroll sideways for more</span>
+            <span>{dates.length} dates</span>
             <button
               type="button"
               className="icon-btn"
@@ -1794,10 +1784,7 @@ export default function App() {
                 </div>
                 <div className="timezone-field">
                   <span className="field-label">Time zone</span>
-                  <p className="timezone-note">
-                    <Icon name="globe" size={17} />
-                    Europe/Amsterdam
-                  </p>
+                  <p className="timezone-note">Europe/Amsterdam</p>
                 </div>
               </div>
               <section className="dates-field">
@@ -1856,7 +1843,6 @@ export default function App() {
                               setEditing({ all: true, blocks: [], from: start, to: end })
                             }
                           >
-                            <Icon name="clock" size={16} />
                             Set hours for all dates
                           </Button>
                         }
@@ -1911,7 +1897,6 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <Icon name={datesLocked ? "check" : "calendar-plus"} size={22} />
                     {datesLocked ? "Save changes" : "Create event"}
                     <Icon name="arrow" size={19} />
                   </>
@@ -1931,7 +1916,6 @@ export default function App() {
               <p className="field-note">Anyone with this link can submit availability.</p>
               <div className="link-row">
                 <div className="link-field">
-                  <Icon name="link" size={19} />
                   <input
                     id="invitation-link"
                     readOnly
@@ -2090,9 +2074,7 @@ export default function App() {
                 />
               </div>
             </div>
-            <p className="availability-instructions">
-              Click or drag across dates and times to mark when you're free.
-            </p>
+            <p className="availability-instructions">Click or drag to mark when you're free.</p>
             <HoursBar
               label="Hours for your selected blocks"
               editing={freeEditing}
@@ -2117,7 +2099,6 @@ export default function App() {
                     })
                   }
                 >
-                  <Icon name="clock" size={16} />
                   Same hours on all dates
                 </Button>
               }
@@ -2167,7 +2148,6 @@ export default function App() {
                   </>
                 ) : (
                   <>
-                    <Icon name="calendar-check" size={22} />
                     {saveState === "error" ? "Try submitting again" : "Submit availability"}
                     <Icon name="arrow" size={18} />
                   </>
@@ -2279,7 +2259,6 @@ export default function App() {
                       </p>
                       {!responses.length && (
                         <Button variant="secondary" onClick={() => navigate("share")}>
-                          <Icon name="link" size={20} />
                           Share invitation
                         </Button>
                       )}
@@ -2310,7 +2289,6 @@ export default function App() {
                       {[...new Set(matches.map((m) => m.date))].map((date) => (
                         <section className="date-result" key={date}>
                           <h3>
-                            <Icon name="calendar" size={20} />
                             {dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}
                           </h3>
                           <div className="date-options">
@@ -2320,7 +2298,6 @@ export default function App() {
                                 <div className="match-slot" key={match.start}>
                                   <div>
                                     <span className="match-time">
-                                      <Icon name="clock" size={20} />
                                       <strong>
                                         {timeLabel(match.start)} <span>–</span>{" "}
                                         {timeLabel(match.end)}
@@ -2361,7 +2338,6 @@ export default function App() {
                     aria-expanded={individualOpen}
                   >
                     <span>
-                      <Icon name="people" size={21} />
                       View individual availability<span className="read-only-label">Read-only</span>
                     </span>
                     <Icon name="chevron" size={20} className={individualOpen ? "rotate-180" : ""} />

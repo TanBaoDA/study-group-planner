@@ -3383,3 +3383,10 @@ h2,
 .icon-flip {
   transform: scaleX(-1);
 }
+
+/* Event facts read as one line: "8 candidate dates · 90 minutes · Europe/Amsterdam". */
+.event-summary p span + span::before {
+  content: "·";
+  margin-right: 8px;
+  color: var(--faint);
+}
