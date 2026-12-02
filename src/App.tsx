@@ -1701,17 +1701,6 @@ export default function App() {
               <span className="logo-caret" aria-hidden="true" />
             </span>
           </a>
-          <div className="header-info">
-            {isParticipant && (
-              <span className="header-note">
-                <Icon name="check" size={16} />
-                No account needed
-              </span>
-            )}
-            <span className="role-pill">
-              {view === "availability" ? "Participant view" : "Organiser view"}
-            </span>
-          </div>
         </div>
       </header>
       <main className={`planner-box view-${view}`}>
