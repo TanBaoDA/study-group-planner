@@ -1443,8 +1443,14 @@ export default function App() {
               navigate("create");
             }}
           >
-            <span className="wireframe-placeholder brand-placeholder" aria-hidden="true" />
-            Study Group Planner
+            <span className="logo" aria-label="sTUDi">
+              <span aria-hidden="true">s</span>
+              <span className="logo-tud" aria-hidden="true">
+                TUD
+              </span>
+              <span aria-hidden="true">i</span>
+              <span className="logo-caret" aria-hidden="true" />
+            </span>
           </a>
           <div className="header-info">
             {isParticipant && (
@@ -2261,15 +2267,8 @@ export default function App() {
                   </div>
                   <div className="respondent-list">
                     {displayedResponses.length ? (
-                      displayedResponses.map((person, i) => (
+                      displayedResponses.map((person) => (
                         <div className="respondent" key={person.id}>
-                          <span className={`respondent-avatar avatar-${i % 3}`}>
-                            {person.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .slice(0, 2)
-                              .join("")}
-                          </span>
                           <div>
                             <strong>{person.name}</strong>
                             <span>

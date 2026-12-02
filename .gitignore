@@ -9,3 +9,4 @@ vite.config.*.timestamp-*
 *-debug.log*
 *.log
 .DS_Store
+public/fonts/Gridon.*

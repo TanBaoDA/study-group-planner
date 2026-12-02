@@ -1,4 +1,4 @@
-# Study Group Planner
+# sTUDi (Study Group Planner)
 
 > **TU Delft student project** for the course CSE12B *Human Computer Interaction & AI-Assisted Prototyping* (HAIP), 2026-27, Group 36. Made by students for coursework; not an official TU Delft product.
 
@@ -51,10 +51,10 @@ The "Prototype examples" menu (bottom right) loads demo scenarios (no responses 
 - **Cream & green palette.** Use only the colour tokens at the top of `src/index.css` (`--ink`, `--muted`, `--accent`, `--accent-soft`, `--free`, …), never hard-coded hex values in components. Light cream page (`--canvas` `#f7f5ee`), off-white surfaces for inputs, calendar, grids and cards (`--surface` `#fdfcf8`), near-black text, one deep green (`--accent` `#1f4a36`) for buttons, picked days, the active step and the left edge of time bars, apricot (`--peach`) only for warnings. No shadows, gradients or illustrations (a hatch pattern marks closed or editing cells).
 - One meaning per colour: **light green bar** = hours the organiser opened (Create), **green bar with a dark-green left edge** = time someone marked free (Availability), **hatched grey** = outside the organiser's hours.
 - Organiser pages show a 3-step bar (Create event → Share link → Results); the participant's Availability page shows no step bar.
-- Three fonts, bundled with `@fontsource` (no network needed): Inter Tight (bold, tight) for headings and the nearest-time result, Inter for text and controls, IBM Plex Mono for times, URLs and step numbers. Page titles 32–48 px, text 14 / 16 px.
+- App name and logo: **sTUDi** (lowercase s and i around TUD in `--accent`, with a blinking terminal caret that stops for reduced motion). No placeholder images next to the logo or names.
+- Coder look with two monospace fonts: **Gridon** for the logo and headings, **Cascadia Code** (bundled with `@fontsource`) for everything else. Gridon is free for personal use only (commercial licence at supply.family), so its file is not in the repo: put `Gridon.otf` or `Gridon.ttf` in `public/fonts/`. Until then headings use Space Mono (bundled, OFL). Page titles 32–48 px, text 14 / 16 px.
 - Organiser steps are plain tabs (`01 Create event`, `02 Share link`, `03 Results`); only the current one is underlined.
 - Few lines: no row lines inside time bars, faint row lines elsewhere, no tinted bands inside the calendar or grids.
-- Images, logo and avatars are still placeholders: grey box with a diagonal X (`.wireframe-placeholder`).
 - Near-square corners: one `--radius` (2 px) for every box, button, chip and step number. Buttons 40 px high. Primary = `--accent` fill + light text, secondary = paper + border, tertiary = underlined text.
 - Layout keeps working with browser zoom (Ctrl + / Ctrl −) from 67 % to 200 %: no sideways page scroll; wide grids scroll inside their own box.
 - Spacing on an 8 px grid. No frame around the page or around whole sections: content sits on the page ground. Frames only mark separate objects: the calendar, the time grids, inputs, the two link cards on Share and the Results cards. The event line (title, dates, duration, time zone) is plain text. Tinted boxes mark the hours bar, warnings (private link) and the nearest-time card.

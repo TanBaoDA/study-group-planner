@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+/* Gridon (logo and headings). Personal-use font: put Gridon.otf or Gridon.ttf in
+   public/fonts/. Until then headings fall back to Space Mono. */
+@font-face {
+  font-family: "Gridon";
+  src:
+    url("/fonts/Gridon.otf") format("opentype"),
+    url("/fonts/Gridon.ttf") format("truetype");
+  font-display: swap;
+}
+
 @layer base {
   :root {
     font-family: var(--font-body);
@@ -29,9 +39,9 @@
     --free-ink: #13261b;
     --peach: #f6e2cc;
     --peach-ink: #7f3d12;
-    --font-body: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-display: "Inter Tight Variable", "Inter Tight", "Inter Variable", system-ui, sans-serif;
-    --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --font-body: "Cascadia Code", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --font-display: "Gridon", "Space Mono", "Cascadia Code", ui-monospace, monospace;
+    --font-mono: "Cascadia Code", ui-monospace, "Cascadia Mono", Consolas, monospace;
     --radius: 2px; /* near-square corners everywhere */
     --slot-height: 20px;
   }
@@ -3245,4 +3255,64 @@ h2,
 .month-weekdays span {
   font-size: 12px;
   font-weight: 600;
+}
+
+/* ---------- sTUDi: coder look, Gridon headings, Cascadia Code everywhere else ---------- */
+
+h1,
+h2,
+.nearest-time,
+.sent-card h2,
+.page-heading h1 {
+  letter-spacing: -0.01em;
+}
+
+.page-heading h1 {
+  font-weight: 700;
+}
+
+/* Logo: lowercase s and i around TUD (TU Delft), with a blinking terminal caret. */
+.brand {
+  gap: 0;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+}
+
+.logo-tud {
+  color: var(--accent);
+}
+
+.logo-caret {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.75em;
+  margin-left: 4px;
+  background: var(--accent);
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo-caret {
+    animation: none;
+  }
+}
+
+/* No picture placeholders next to names. */
+.respondent {
+  gap: 0;
 }
