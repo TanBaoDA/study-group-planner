@@ -32,13 +32,13 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
 
 ## What the prototype does
 
-1. **Create event**: title, candidate dates (month picker), session duration, daily survey window.
-2. **Share event**: participant link and private organiser link (demo links, nothing is stored).
+1. **Create event**: title, session duration and time zone on top; candidate dates and their open times below. The calendar is one scroll box of 12 months (weekday row and month name stay at the top): click a day to toggle it, or drag to pick the rectangle of days between the start and current day, also into the next months (drag to the box's edge and it scrolls by itself; starting on a picked day clears). A note says the grid sets the hours the group can mark, not the organiser's own free times. Next to the calendar, a grid shows the open times of every date (08:00–22:00 to start): drag to open or close times (same as the availability grid), and double-click an open block to remove just that block. A date can have several open blocks. Click an open block to type its times in the hours bar above the grid (From/To with −/+ in 15-minute steps, typed times rounded to the nearest quarter-hour); click more blocks to change them together with one Apply. **Set hours for all dates** replaces every date's times, and new dates get these hours. The × on a date's heading removes that date. Every change in the grid can be undone from the bar for 8 seconds. The 12-month calendar, the note, multi-block editing, "Set hours for all dates" and the × come from Khoi's "Bold campus" version, kept in grayscale. In Availability, times outside a date's open times are grey and can't be selected; matching only uses open times (`open` argument in `src/planner.ts`).
+2. **Share event**: participant link and private organiser link (demo links, nothing is stored). The organiser link has "Copy" and "Open" (new tab) buttons.
 3. **Availability**: participant enters a display name and marks free 15-minute blocks.
    - Click a cell to toggle it.
    - **Drag in any direction, including diagonally**: the rectangle between the start cell and the current cell (across dates and times) is selected, like when2meet. Starting a drag on a selected cell erases the rectangle instead. Works with mouse, touch and pen.
    - Or type a time range with "Enter time range".
-4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
+4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. "Show nearest time" shows the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
 
 The "Prototype examples" menu (bottom right) loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.
 

@@ -11,12 +11,19 @@ const {
   exampleResponses,
   availabilityRanges,
   findMatches,
+  findEarliestSharedTime,
+  datesTooShort,
+  longestOpenMinutes,
   slotsBetween,
   countSlots,
   timeLabel,
   durationError,
   durationDescription,
   parseClockTime,
+  roundClockTime,
+  shiftDate,
+  datesInRectangle,
+  edgeScrollSpeed,
 } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 const day = DEFAULT_DATES[1];
 
@@ -125,4 +132,126 @@ test("individual availability merges consecutive quarter-hours into date ranges"
     ],
   );
   assert.deepEqual(availabilityRanges({}, DEFAULT_DATES, 480, 1320), []);
+});
+
+test("earliest shared time: the first block where everyone is free, at its full length", () => {
+  const responses = exampleResponses(DEFAULT_DATES);
+  // The 90-minute session does not fit, but everyone has 60 minutes free on day 2.
+  assert.deepEqual(findEarliestSharedTime(responses, DEFAULT_DATES, 480, 1320), {
+    date: day,
+    start: 840,
+    end: 900,
+  });
+});
+
+test("earliest shared time prefers the earliest date, then the earliest time", () => {
+  const first = DEFAULT_DATES[0];
+  const responses = [
+    { id: "a", availability: { [first]: slotsBetween(900, 930), [day]: slotsBetween(480, 600) } },
+    { id: "b", availability: { [first]: slotsBetween(600, 960), [day]: slotsBetween(480, 600) } },
+  ];
+  assert.deepEqual(findEarliestSharedTime(responses, [day, first], 480, 1320), {
+    date: first,
+    start: 900,
+    end: 930,
+  });
+});
+
+test("earliest shared time is cut to the survey window and is null when nobody overlaps", () => {
+  const responses = [{ id: "a", availability: { [day]: slotsBetween(420, 540) } }];
+  assert.deepEqual(findEarliestSharedTime(responses, [day], 480, 1320), {
+    date: day,
+    start: 480,
+    end: 540,
+  });
+  assert.deepEqual(findEarliestSharedTime(responses, [day], 0, 450), {
+    date: day,
+    start: 420,
+    end: 450,
+  });
+  const apart = [
+    { id: "a", availability: { [day]: slotsBetween(480, 540) } },
+    { id: "b", availability: { [day]: slotsBetween(540, 600) } },
+  ];
+  assert.equal(findEarliestSharedTime(apart, [day], 480, 1320), null);
+  assert.equal(findEarliestSharedTime([], DEFAULT_DATES, 0, 1440), null);
+});
+
+test("organiser's open times: dates are searched only inside their open slots", () => {
+  const first = DEFAULT_DATES[0];
+  const all = slotsBetween(0, 1440);
+  const responses = [{ id: "a", availability: { [first]: all, [day]: all } }];
+  // First date open 09:00–10:00 and 14:00–16:00; second date closed all day.
+  const open = { [first]: [...slotsBetween(540, 600), ...slotsBetween(840, 960)], [day]: [] };
+  assert.deepEqual(
+    findMatches(responses, [first, day], 60, 480, 1320, open).map((m) => m.start),
+    [540, 840, 855, 870, 885, 900],
+  );
+  assert.deepEqual(findEarliestSharedTime(responses, [first, day], 480, 1320, open), {
+    date: first,
+    start: 540,
+    end: 600,
+  });
+  assert.equal(countSlots(responses[0].availability, [first, day], 480, 1320, open), 12);
+  assert.deepEqual(availabilityRanges(responses[0].availability, [first], 0, 1440, open), [
+    {
+      date: first,
+      ranges: [
+        { start: 540, end: 600 },
+        { start: 840, end: 960 },
+      ],
+    },
+  ]);
+});
+
+test("a date is too short when no single open stretch fits the session", () => {
+  const open = {
+    a: [...slotsBetween(540, 600), ...slotsBetween(840, 900)],
+    b: slotsBetween(0, 120),
+  };
+  assert.equal(longestOpenMinutes(open.a), 60);
+  assert.deepEqual(datesTooShort(["a", "b", "c"], 90, open), ["a", "c"]);
+  assert.deepEqual(datesTooShort(["a", "b"], 60, open), []);
+});
+
+test("typed times are rounded to the nearest quarter-hour", () => {
+  assert.equal(roundClockTime("17:07"), 1020);
+  assert.equal(roundClockTime("17:08"), 1035);
+  assert.equal(roundClockTime("17"), 1020);
+  assert.equal(roundClockTime("930"), 570);
+  assert.equal(roundClockTime("1753"), 1080);
+  assert.equal(roundClockTime("17.20"), 1035);
+  assert.equal(roundClockTime("17h52"), 1065);
+  assert.equal(roundClockTime("8:00"), 480);
+  assert.equal(roundClockTime("23:55", true), 1440);
+  assert.equal(roundClockTime("23:55"), 1425);
+  assert.equal(roundClockTime("24:00", true), 1440);
+  for (const value of ["", "abc", "25:00", "17:60", "24:30", "1:2:3"]) {
+    assert.equal(roundClockTime(value, true), null, value);
+  }
+});
+
+test("dragging in the scrolling calendar selects a rectangle of days, across months", () => {
+  // Wed 30 Sept to Fri 2 Oct 2026: same week, crosses into October.
+  assert.deepEqual(datesInRectangle("2026-09-30", "2026-10-02"), [
+    "2026-09-30",
+    "2026-10-01",
+    "2026-10-02",
+  ]);
+  // Mon 28 Sept to Tue 6 Oct: Mondays and Tuesdays of two weeks, in either drag direction.
+  const expected = ["2026-09-28", "2026-09-29", "2026-10-05", "2026-10-06"];
+  assert.deepEqual(datesInRectangle("2026-09-28", "2026-10-06"), expected);
+  assert.deepEqual(datesInRectangle("2026-10-06", "2026-09-28"), expected);
+  // Tue 6 Oct back to Mon 28 Sept diagonally the other way gives the same rectangle.
+  assert.deepEqual(datesInRectangle("2026-10-05", "2026-09-29"), expected);
+  assert.deepEqual(datesInRectangle("2026-09-21", "2026-09-21"), ["2026-09-21"]);
+  assert.equal(shiftDate("2026-09-30", 2), "2026-10-02");
+  assert.equal(shiftDate("2027-01-01", -1), "2026-12-31");
+});
+
+test("the calendar scrolls by itself only near its edges while dragging", () => {
+  assert.equal(edgeScrollSpeed(200, 0, 400), 0);
+  assert.ok(edgeScrollSpeed(5, 0, 400) < 0);
+  assert.ok(edgeScrollSpeed(398, 0, 400) > 0);
+  assert.equal(edgeScrollSpeed(2000, 0, 400, 36, 6), 6);
 });

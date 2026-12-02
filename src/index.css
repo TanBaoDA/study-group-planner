@@ -2167,3 +2167,419 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Drag across days in the month picker without selecting text. */
+.month-grid {
+  touch-action: none;
+  user-select: none;
+}
+
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nearest-panel {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.nearest-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.nearest-heading .btn {
+  font-size: 14px;
+}
+
+.nearest-heading h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.nearest-heading p,
+.nearest-result p {
+  margin-top: 4px;
+  color: #666;
+  font-size: 14px;
+}
+
+.nearest-result {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.nearest-result strong {
+  font-size: 16px;
+}
+
+.nearest-result .btn-text {
+  margin-top: 8px;
+  background: transparent;
+}
+
+/* Create event: title, duration and default times on top, candidate dates below. */
+.create-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.event-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.1fr);
+  align-items: start;
+}
+
+.event-fields .timezone-note {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.dates-layout {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+@media (max-width: 1050px) {
+  .event-fields {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .event-fields > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Organiser's open times per date (Create event). */
+.open-times {
+  position: relative;
+  min-width: 0;
+}
+
+.open-times .time-grid {
+  grid-template-columns: 64px repeat(7, minmax(72px, 1fr)) !important;
+}
+
+.open-times .time-cell.selected {
+  cursor: pointer;
+}
+
+.date-note {
+  color: #000;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.day-editor {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  width: 248px;
+  padding: 12px;
+  gap: 8px;
+  color: #000;
+  border: 1px solid #000;
+  border-radius: 4px;
+  background: #fff;
+  text-align: left;
+}
+
+.day-editor.align-right {
+  right: 0;
+  left: auto;
+}
+
+.day-editor > strong {
+  font-size: 14px;
+}
+
+.time-stepper {
+  display: grid;
+  grid-template-columns: 40px 32px 1fr 32px;
+  align-items: center;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.time-stepper .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.time-stepper input {
+  width: 100%;
+  height: 32px;
+  padding: 0 6px;
+  color: #000;
+  border: 1px solid #999;
+  border-radius: 4px;
+  font-size: 14px;
+  text-align: center;
+}
+
+.time-stepper.has-error input {
+  border: 2px solid #000;
+}
+
+.day-editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.day-editor-actions .btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 14px;
+}
+
+.undo-toast {
+  display: flex;
+  align-items: center;
+  margin-top: 8px;
+  padding: 8px 12px;
+  gap: 12px;
+  color: #fff;
+  border-radius: 4px;
+  background: #000;
+  font-size: 14px;
+}
+
+.undo-toast .link-btn {
+  color: #fff;
+  font-weight: 700;
+}
+
+.link-btn {
+  padding: 2px 4px;
+  color: #000;
+  background: transparent;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Availability grid: times outside the organiser's times for that date. */
+.time-cell.closed {
+  background: #e5e5e5;
+  cursor: not-allowed;
+}
+
+.legend-box.closed {
+  border-color: #ccc;
+  background: #e5e5e5;
+}
+
+@media (max-width: 1320px) {
+  .dates-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dates-layout .month-picker {
+    max-width: 480px;
+  }
+}
+
+.stepper-note {
+  grid-column: 1 / -1;
+  margin-top: 2px;
+  color: #666;
+  font-size: 12px;
+}
+
+.time-stepper .stepper-note[role="alert"] {
+  color: #000;
+  font-weight: 700;
+}
+
+/* Create event: twelve months in one scroll box (from Khoi's version, in grayscale). */
+.month-scroll {
+  position: relative;
+  max-height: 452px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.month-weekdays {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 0 16px;
+  border-bottom: 1px solid #ccc;
+  background: #f5f5f5;
+}
+
+.month-title {
+  position: sticky;
+  top: 37px;
+  z-index: 2;
+  padding: 10px 16px 6px;
+  color: #000;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.month-block + .month-block {
+  border-top: 1px solid #e5e5e5;
+}
+
+.month-scroll .month-grid {
+  padding: 0 16px 12px;
+}
+
+.month-day.is-editing,
+.month-day.is-editing:hover,
+.legend-box.editing,
+.time-cell.selected.is-editing,
+.time-cell.selected.is-editing:hover:not(:disabled) {
+  color: #fff;
+  border-color: #000;
+  background: repeating-linear-gradient(135deg, #333 0 6px, #777 6px 12px);
+}
+
+.month-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.month-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* "Sets the hours your group can mark, not your own free times." */
+.dates-heading {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.group-hours-note {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 6px 10px;
+  gap: 6px;
+  color: #000;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f5f5f5;
+  font-size: 13px;
+}
+
+/* Hours bar above the open-times grid. Same height open or closed, so the grid never jumps. */
+.hours-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 108px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  gap: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.hours-bar.is-open {
+  border: 2px solid #000;
+  background: #fff;
+  padding: 9px 11px;
+}
+
+.hours-bar-title {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding-right: 40px;
+  gap: 2px 10px;
+  font-size: 14px;
+}
+
+.hours-bar-title strong {
+  font-size: 15px;
+}
+
+.hours-bar-title span {
+  color: #333;
+}
+
+.hours-bar-close {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  width: 32px;
+  height: 32px;
+}
+
+.hours-bar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px 16px;
+}
+
+.hours-bar .time-stepper {
+  width: 200px;
+}
+
+.hours-bar .undo-toast {
+  margin: 0;
+}
+
+.hours-bar .btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+/* × on each date heading removes that date (the sticky heading positions it). */
+.remove-date {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #000;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.remove-date:hover {
+  border-color: #000;
+  background: #e5e5e5;
+}
+
+/* Without the default-times fields: title, duration and time zone share one row. */
+.event-fields {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+
+.event-fields .timezone-note {
+  grid-column: auto;
+  align-self: end;
+}

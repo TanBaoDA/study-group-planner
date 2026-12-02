@@ -10,6 +10,7 @@ export type IconName =
   | "right"
   | "check"
   | "copy"
+  | "external"
   | "link"
   | "lock"
   | "people"
@@ -73,6 +74,7 @@ export function Icon({
         <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" />
       </>
     ),
+    external: <path d="M14 4h6v6m0-6-9 9m7 1v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
     link: (
       <>
         <path
