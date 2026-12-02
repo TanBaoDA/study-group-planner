@@ -2,33 +2,37 @@
 
 @layer base {
   :root {
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--font-body);
     color: var(--ink);
     background: var(--canvas);
     font-synthesis: none;
-    /* Sage & apricot palette (see README "Design rules"). Contrast checked against WCAG AA. */
-    --ink: #24291f; /* 14.9:1 on white */
-    --ink-2: #41473b;
-    --muted: #5f6658; /* 6.0:1 on white, 5.8:1 on canvas */
-    --faint: #80887a; /* 3.6:1, icons and large text only */
-    --on-accent: #fff;
-    --canvas: #fdfcf8;
-    --surface: #fff;
-    --soft: #f3f6ef;
-    --soft-2: #e9eee3;
-    --line: #e0e4d8;
-    --line-soft: #ebeee5;
-    --control: #80887a; /* input and button borders, 3.6:1 */
-    --control-strong: #5f6658;
-    --accent: #4c7a3f; /* buttons, focus, active step; white text 5.0:1 */
-    --accent-hover: #3a5f30;
-    --accent-text: #3a5f30; /* text on pastel sage, 6.6:1 */
-    --accent-soft: #eef4e8; /* open hours, selected chips */
-    --accent-mid: #c5dcb5;
-    --free: #9ccb85; /* marked free time; dark text 7.3:1, edged with --accent */
-    --free-ink: #1f3317;
-    --peach: #ffe8d6;
-    --peach-ink: #8f420c;
+    /* Old paper palette (see README "Design rules"). Contrast checked against WCAG AA. */
+    --ink: #2b2419; /* sepia black, 12.7:1 on canvas */
+    --ink-2: #4a4031;
+    --muted: #6b5f4a; /* 5.2:1 on canvas, 5.8:1 on surface */
+    --faint: #8c7f68; /* 3.2:1, icons and large text only */
+    --on-accent: #fbf7ee;
+    --canvas: #f1e9d6; /* aged paper */
+    --surface: #fbf7ee; /* fresh paper: inputs, calendar, grids, cards */
+    --soft: #ebe2cc;
+    --soft-2: #e3d8bf;
+    --line: #d6c9ab;
+    --line-soft: #e3d9c3;
+    --control: #8c7f68; /* input and button borders, 3.7:1 on surface */
+    --control-strong: #6b5f4a;
+    --accent: #46663a; /* forest green: buttons, focus, active step; text 6.1:1 */
+    --accent-hover: #36502c;
+    --accent-text: #36502c; /* text on olive tints, 6.8:1 */
+    --accent-soft: #e2e3c4; /* open hours, selected chips */
+    --accent-mid: #c3cf9f;
+    --free: #a9c27f; /* marked free time; dark text 7.3:1, edged with --accent */
+    --free-ink: #1f2e14;
+    --peach: #f3d6b8;
+    --peach-ink: #833a10;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-display: "Fraunces Variable", "Fraunces", Georgia, "Times New Roman", serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+    --radius: 3px; /* near-square corners everywhere */
     --slot-height: 20px;
   }
 
@@ -164,7 +168,7 @@
   padding: 7px 10px;
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -172,7 +176,7 @@
   margin-top: 24px;
   padding: clamp(24px, 2.5vw, 40px);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -192,7 +196,7 @@
   gap: 9px;
   color: var(--ink);
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 16px;
   font-weight: 600;
@@ -215,7 +219,7 @@
   height: 24px;
   flex-shrink: 0;
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   color: inherit;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -284,7 +288,7 @@
 .respondent-select {
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -324,7 +328,7 @@
 .individual-panel,
 .share-card {
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -355,7 +359,7 @@
   flex-shrink: 0;
   color: var(--ink);
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -500,7 +504,7 @@
   gap: 6px;
   color: var(--muted);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 14px;
 }
@@ -528,7 +532,7 @@
 .month-picker {
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -569,7 +573,7 @@
   height: clamp(42px, 3.5vw, 56px);
   color: var(--ink);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 16px;
   font-weight: 600;
@@ -658,7 +662,7 @@
   padding: 10px 16px;
   gap: 8px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 16px;
   font-weight: 700;
   line-height: 1.25;
@@ -711,7 +715,7 @@
   margin-bottom: 22px;
   padding: 14px 16px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -778,7 +782,7 @@
   gap: 4px;
   color: var(--ink-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 14px;
   font-weight: 600;
@@ -861,7 +865,7 @@
   overflow: hidden;
   min-width: 0;
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -1129,7 +1133,7 @@
   gap: 8px;
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 14px;
 }
@@ -1226,7 +1230,7 @@
   width: 28px;
   height: 28px;
   color: var(--on-accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent);
   font-size: 14px;
   font-weight: 700;
@@ -1256,7 +1260,7 @@
   flex-shrink: 0;
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
   font-size: 14px;
   font-weight: 700;
@@ -1317,7 +1321,7 @@
   min-height: 0;
   margin-top: 20px;
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .no-match-state > span {
@@ -1386,7 +1390,7 @@
   padding: 15px 16px;
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
 }
 
@@ -1555,7 +1559,7 @@
   gap: 6px;
   color: var(--ink);
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-weight: 600;
 }
@@ -1577,7 +1581,7 @@
   width: 300px;
   padding: 8px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -1586,7 +1590,7 @@
   width: 100%;
   padding: 9px;
   color: var(--ink);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   font-size: 14px;
   text-align: left;
@@ -1709,11 +1713,11 @@
 
 .step-item:first-child {
   margin-left: 0;
-  border-radius: 4px 0 0 4px;
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .step-item:last-child {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 .step-item.active {
@@ -2203,7 +2207,7 @@
   margin-top: 24px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -2234,7 +2238,7 @@
   margin-top: 16px;
   padding: 16px;
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
 }
 
@@ -2309,7 +2313,7 @@
   gap: 8px;
   color: var(--ink);
   border: 1px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
   text-align: left;
 }
@@ -2342,7 +2346,7 @@
   padding: 0 6px;
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   font-size: 14px;
   text-align: center;
 }
@@ -2371,7 +2375,7 @@
   padding: 8px 12px;
   gap: 12px;
   color: var(--on-accent);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--accent);
   font-size: 14px;
 }
@@ -2496,7 +2500,7 @@
   gap: 6px;
   color: var(--ink);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
   font-size: 13px;
 }
@@ -2511,7 +2515,7 @@
   padding: 10px 12px;
   gap: 8px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
 }
 
@@ -2580,7 +2584,7 @@
   height: 22px;
   color: var(--ink);
   border: 1px solid var(--control);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--surface);
 }
 
@@ -2688,7 +2692,7 @@
   padding: 6px 14px 6px 6px;
   color: var(--muted);
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius);
   background: transparent;
 }
 
@@ -2738,7 +2742,7 @@
 
 /* Role badge: a soft label, not a button. */
 .role-pill {
-  border-radius: 999px;
+  border-radius: var(--radius);
   border-color: var(--accent-mid);
   color: var(--accent-text);
   background: var(--accent-soft);
@@ -2760,7 +2764,7 @@
   margin-bottom: 24px;
   padding: 20px 24px;
   border-color: var(--accent-mid);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
 }
 
@@ -2805,7 +2809,7 @@
   padding: 32px;
   gap: 12px;
   border: 1px solid var(--accent-mid);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--surface);
   text-align: center;
 }
@@ -2839,7 +2843,7 @@
   width: 100%;
   margin-top: 8px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius);
   background: var(--accent-soft);
   text-align: left;
   overflow: hidden;
@@ -2940,7 +2944,7 @@
   padding: 0 12px;
   color: var(--ink-2);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--soft);
 }
 
@@ -3055,4 +3059,58 @@
 .btn-text:hover:not(:disabled),
 .demo-toggle:hover:not(:disabled) {
   background: var(--soft-2);
+}
+
+/* ---------- Old paper look: grain, retro type, square corners ---------- */
+
+/* A faint paper grain over the aged-paper ground (an SVG noise tile, no image file). */
+.app-shell {
+  background-color: var(--canvas);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .27 0 0 0 0 .14 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.site-header {
+  border-bottom-color: var(--line);
+}
+
+/* Headings and the big result time use the old-style serif. */
+h1,
+h2,
+.brand,
+.nearest-time,
+.sent-card h2 {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-variation-settings:
+    "SOFT" 50,
+    "WONK" 0;
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-weight: 600;
+}
+
+/* Times, small caps labels and links read like a timetable. */
+.time-label,
+.time-cell > span,
+.nearest-kicker,
+.step-number,
+.link-field input,
+.duration-value input,
+.clock-input,
+.sent-times dd {
+  font-family: var(--font-mono);
+}
+
+.nearest-kicker {
+  letter-spacing: 0.08em;
+}
+
+/* Square corners: steps, chips and icons too. */
+.step-item,
+.step-item .step-number,
+.sent-icon,
+.role-pill {
+  border-radius: var(--radius);
 }
