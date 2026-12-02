@@ -318,14 +318,14 @@ function DayTimeEditor({
   initial,
   alignRight,
   onSet,
-  onDefault,
+  onRemove,
   onClose,
 }: {
   date: string;
   initial: { start: number; end: number };
   alignRight: boolean;
   onSet: (start: number, end: number) => void;
-  onDefault: () => void;
+  onRemove: () => void;
   onClose: () => void;
 }) {
   const [start, setStart] = useState(initial.start);
@@ -340,7 +340,7 @@ function DayTimeEditor({
       ref={ref}
       className={`day-editor ${alignRight ? "align-right" : ""}`}
       role="dialog"
-      aria-label={`Open times for ${name}`}
+      aria-label={`Edit open time on ${name}`}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -379,8 +379,8 @@ function DayTimeEditor({
         <Button onClick={() => onSet(start, end)} disabled={end <= start}>
           Set times
         </Button>
-        <Button variant="text" onClick={onDefault}>
-          Use default
+        <Button variant="text" onClick={onRemove}>
+          Remove
         </Button>
         <Button variant="text" onClick={onClose}>
           Cancel
@@ -400,7 +400,7 @@ function AvailabilityCalendar({
   disabled = false,
   open,
   scrollTo = 720,
-  onEditDate,
+  onBlockClick,
   renderEditor,
   dateNote,
   onBlockDoubleClick,
@@ -417,7 +417,8 @@ function AvailabilityCalendar({
   open?: Availability;
   /** Time (minutes) to scroll to when the grid opens. */
   scrollTo?: number;
-  onEditDate?: (date: string) => void;
+  /** Single click (no drag) on a selected cell, e.g. to type that block's times. */
+  onBlockClick?: (date: string, slot: number) => void;
   renderEditor?: (date: string, index: number) => ReactNode;
   dateNote?: (date: string) => string | null;
   onBlockDoubleClick?: (date: string, slot: number) => void;
@@ -432,7 +433,11 @@ function AvailabilityCalendar({
     selecting: boolean;
     original: Availability;
     last: string;
+    /** True until the pointer leaves the first cell; a release then counts as a click. */
+    pending: boolean;
+    click?: () => void;
   } | null>(null);
+  const clickTimer = useRef(0);
   const visibleDates = dates.slice(page * 7, page * 7 + 7);
   const rows = slotsBetween(start, end);
   const pages = Math.max(1, Math.ceil(dates.length / 7));
@@ -448,8 +453,10 @@ function AvailabilityCalendar({
     }
   }, [start, scrollTo]);
   useEffect(() => {
-    const stop = () => {
+    const stop = (e: PointerEvent) => {
+      const state = drag.current;
       drag.current = null;
+      if (e.type === "pointerup" && state?.pending) state.click?.();
     };
     window.addEventListener("pointerup", stop);
     window.addEventListener("pointercancel", stop);
@@ -529,12 +536,21 @@ function AvailabilityCalendar({
             readOnly
               ? undefined
               : (e) => {
-                  if (!drag.current) return;
+                  const state = drag.current;
+                  if (!state) return;
                   const cell = document
                     .elementFromPoint(e.clientX, e.clientY)
                     ?.closest<HTMLElement>("[data-date][data-slot]");
                   if (cell?.dataset.date && cell.dataset.slot) {
-                    applyDrag(cell.dataset.date, Number(cell.dataset.slot));
+                    const slot = Number(cell.dataset.slot);
+                    // Moving to another cell turns a pending click into a drag.
+                    if (
+                      state.pending &&
+                      (cell.dataset.date !== state.date || slot !== state.start)
+                    ) {
+                      state.pending = false;
+                    }
+                    if (!state.pending) applyDrag(cell.dataset.date, slot);
                   }
                 }
           }
@@ -545,28 +561,13 @@ function AvailabilityCalendar({
           {visibleDates.map((date, index) => {
             const note = dateNote?.(date);
             return (
-              <div
-                className={`date-heading ${onEditDate ? "editable" : ""}`}
-                key={date}
-                onDoubleClick={onEditDate ? () => onEditDate(date) : undefined}
-                title={onEditDate ? "Double-click to type the times for this date" : undefined}
-              >
+              <div className="date-heading" key={date}>
                 <span>{dateLabel(date, { weekday: "short" })}</span>
                 <strong>
                   {dateLabel(date, { day: "numeric" })}
                   <small>{dateLabel(date, { month: "short" })}</small>
                 </strong>
                 {note && <em className="date-note">{note}</em>}
-                {onEditDate && (
-                  <button
-                    type="button"
-                    className="date-edit"
-                    aria-label={`Type times for ${dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}`}
-                    onClick={() => onEditDate(date)}
-                  >
-                    <Icon name="pencil" size={13} />
-                  </button>
-                )}
                 {renderEditor?.(date, index)}
               </div>
             );
@@ -588,19 +589,47 @@ function AvailabilityCalendar({
               readOnly={readOnly}
               disabled={disabled}
               isOpen={isOpen}
-              onBlockDoubleClick={onBlockDoubleClick}
+              onBlockDoubleClick={
+                onBlockDoubleClick
+                  ? (date, cellSlot) => {
+                      window.clearTimeout(clickTimer.current);
+                      onBlockDoubleClick(date, cellSlot);
+                    }
+                  : undefined
+              }
               onPointerStart={(date) => {
-                drag.current = {
+                const selected = (value[date] || []).includes(slot);
+                const state: NonNullable<typeof drag.current> = {
                   date,
                   start: slot,
-                  selecting: !(value[date] || []).includes(slot),
+                  selecting: !selected,
                   original: value,
                   last: "",
+                  pending: Boolean(onBlockClick),
                 };
-                applyDrag(date, slot);
+                drag.current = state;
+                if (!onBlockClick) {
+                  applyDrag(date, slot);
+                  return;
+                }
+                state.click = () => {
+                  if (selected) {
+                    // Wait briefly, so a double-click can remove the block instead.
+                    window.clearTimeout(clickTimer.current);
+                    clickTimer.current = window.setTimeout(() => onBlockClick(date, slot), 300);
+                  } else {
+                    drag.current = { ...state, pending: false };
+                    applyDrag(date, slot);
+                    drag.current = null;
+                  }
+                };
               }}
               onToggle={(date) => {
                 const current = value[date] || [];
+                if (onBlockClick && current.includes(slot)) {
+                  onBlockClick(date, slot);
+                  return;
+                }
                 onChange?.({
                   ...value,
                   [date]: current.includes(slot)
@@ -790,7 +819,11 @@ export default function App() {
   const [rangeError, setRangeError] = useState("");
   const [rangeNotice, setRangeNotice] = useState("");
   const [openOverrides, setOpenOverrides] = useState<Availability>({});
-  const [editingDate, setEditingDate] = useState<string | null>(null);
+  const [editingBlock, setEditingBlock] = useState<{
+    date: string;
+    start: number;
+    end: number;
+  } | null>(null);
   const [removedBlock, setRemovedBlock] = useState<{
     date: string;
     before: number[];
@@ -820,13 +853,20 @@ export default function App() {
       return updated;
     });
   };
-  const removeOpenBlock = (date: string, slot: number) => {
+  // The contiguous open block that contains this slot, as slot indexes.
+  const blockAt = (date: string, slot: number) => {
     const slots = openTimes[date] || [];
-    if (!slots.includes(slot)) return;
     let first = slot;
     let last = slot;
     while (slots.includes(first - 1)) first--;
     while (slots.includes(last + 1)) last++;
+    return { first, last };
+  };
+  const removeOpenBlock = (date: string, slot: number) => {
+    const slots = openTimes[date] || [];
+    if (!slots.includes(slot)) return;
+    const { first, last } = blockAt(date, slot);
+    setEditingBlock(null);
     setDateOpen(
       date,
       slots.filter((s) => s < first || s > last),
@@ -1197,7 +1237,14 @@ export default function App() {
                         scrollTo={windowStart}
                         value={openTimes}
                         onChange={paintOpenTimes}
-                        onEditDate={setEditingDate}
+                        onBlockClick={(date, slot) => {
+                          const { first, last } = blockAt(date, slot);
+                          setEditingBlock({
+                            date,
+                            start: first * SLOT_MINUTES,
+                            end: (last + 1) * SLOT_MINUTES,
+                          });
+                        }}
                         onBlockDoubleClick={removeOpenBlock}
                         dateNote={(date) =>
                           datesTooShort([date], duration, openTimes).length
@@ -1205,38 +1252,33 @@ export default function App() {
                             : null
                         }
                         renderEditor={(date, index) =>
-                          editingDate === date ? (
+                          editingBlock?.date === date ? (
                             <DayTimeEditor
+                              key={`${editingBlock.date}-${editingBlock.start}`}
                               date={date}
                               alignRight={index >= 4}
-                              initial={
-                                openTimes[date].length
-                                  ? {
-                                      start: Math.min(...openTimes[date]) * SLOT_MINUTES,
-                                      end: (Math.max(...openTimes[date]) + 1) * SLOT_MINUTES,
-                                    }
-                                  : { start: windowStart, end: windowEnd }
-                              }
+                              initial={editingBlock}
                               onSet={(from, to) => {
-                                setDateOpen(date, slotsBetween(from, to));
-                                setEditingDate(null);
+                                const block = slotsBetween(editingBlock.start, editingBlock.end);
+                                setDateOpen(date, [
+                                  ...new Set([
+                                    ...openTimes[date].filter((s) => !block.includes(s)),
+                                    ...slotsBetween(from, to),
+                                  ]),
+                                ]);
+                                setEditingBlock(null);
                               }}
-                              onDefault={() => {
-                                setOpenOverrides((current) => {
-                                  const next = { ...current };
-                                  delete next[date];
-                                  return next;
-                                });
-                                setEditingDate(null);
-                              }}
-                              onClose={() => setEditingDate(null)}
+                              onRemove={() =>
+                                removeOpenBlock(date, editingBlock.start / SLOT_MINUTES)
+                              }
+                              onClose={() => setEditingBlock(null)}
                             />
                           ) : null
                         }
                         labels={{
                           selected: "Open for meeting",
                           empty: "Closed",
-                          hint: "Drag to open or close · Double-click a date to type times · Double-click a block to remove it",
+                          hint: "Click a block to type its times · Drag to open or close · Double-click a block to remove it",
                         }}
                       />
                     ) : (
