@@ -21,6 +21,9 @@ const {
   durationDescription,
   parseClockTime,
   roundClockTime,
+  shiftDate,
+  datesInRectangle,
+  edgeScrollSpeed,
 } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
 const day = DEFAULT_DATES[1];
 
@@ -226,4 +229,29 @@ test("typed times are rounded to the nearest quarter-hour", () => {
   for (const value of ["", "abc", "25:00", "17:60", "24:30", "1:2:3"]) {
     assert.equal(roundClockTime(value, true), null, value);
   }
+});
+
+test("dragging in the scrolling calendar selects a rectangle of days, across months", () => {
+  // Wed 30 Sept to Fri 2 Oct 2026: same week, crosses into October.
+  assert.deepEqual(datesInRectangle("2026-09-30", "2026-10-02"), [
+    "2026-09-30",
+    "2026-10-01",
+    "2026-10-02",
+  ]);
+  // Mon 28 Sept to Tue 6 Oct: Mondays and Tuesdays of two weeks, in either drag direction.
+  const expected = ["2026-09-28", "2026-09-29", "2026-10-05", "2026-10-06"];
+  assert.deepEqual(datesInRectangle("2026-09-28", "2026-10-06"), expected);
+  assert.deepEqual(datesInRectangle("2026-10-06", "2026-09-28"), expected);
+  // Tue 6 Oct back to Mon 28 Sept diagonally the other way gives the same rectangle.
+  assert.deepEqual(datesInRectangle("2026-10-05", "2026-09-29"), expected);
+  assert.deepEqual(datesInRectangle("2026-09-21", "2026-09-21"), ["2026-09-21"]);
+  assert.equal(shiftDate("2026-09-30", 2), "2026-10-02");
+  assert.equal(shiftDate("2027-01-01", -1), "2026-12-31");
+});
+
+test("the calendar scrolls by itself only near its edges while dragging", () => {
+  assert.equal(edgeScrollSpeed(200, 0, 400), 0);
+  assert.ok(edgeScrollSpeed(5, 0, 400) < 0);
+  assert.ok(edgeScrollSpeed(398, 0, 400) > 0);
+  assert.equal(edgeScrollSpeed(2000, 0, 400, 36, 6), 6);
 });

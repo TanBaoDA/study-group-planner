@@ -32,7 +32,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
 
 ## What the prototype does
 
-1. **Create event**: title, session duration and default daily times on top; candidate dates and their open times below. Click a day to toggle it, or drag across days (the rectangle of days between the start and current day; starting on a selected day clears). Next to the calendar, a grid shows the open times of every date, pre-filled with the default daily times: drag to open or close times (same as the availability grid), click an open block to type its From/To (with −/+ in 15-minute steps; a drag still paints), and double-click an open block to remove it (with Undo). A date can have several open blocks. In Availability, times outside a date's open times are grey and can't be selected; matching only uses open times (`open` argument in `src/planner.ts`).
+1. **Create event**: title, session duration and time zone on top; candidate dates and their open times below. The calendar is one scroll box of 12 months (weekday row and month name stay at the top): click a day to toggle it, or drag to pick the rectangle of days between the start and current day, also into the next months (drag to the box's edge and it scrolls by itself; starting on a picked day clears). A note says the grid sets the hours the group can mark, not the organiser's own free times. Next to the calendar, a grid shows the open times of every date (08:00–22:00 to start): drag to open or close times (same as the availability grid), and double-click an open block to remove just that block. A date can have several open blocks. Click an open block to type its times in the hours bar above the grid (From/To with −/+ in 15-minute steps, typed times rounded to the nearest quarter-hour); click more blocks to change them together with one Apply. **Set hours for all dates** replaces every date's times, and new dates get these hours. The × on a date's heading removes that date. Every change in the grid can be undone from the bar for 8 seconds. The 12-month calendar, the note, multi-block editing, "Set hours for all dates" and the × come from Khoi's "Bold campus" version, kept in grayscale. In Availability, times outside a date's open times are grey and can't be selected; matching only uses open times (`open` argument in `src/planner.ts`).
 2. **Share event**: participant link and private organiser link (demo links, nothing is stored). The organiser link has "Copy" and "Open" (new tab) buttons.
 3. **Availability**: participant enters a display name and marks free 15-minute blocks.
    - Click a cell to toggle it.
@@ -63,6 +63,7 @@ src/App.tsx                All screens: create, share, availability (grid + drag
 src/components/
   PlannerControls.tsx      Duration stepper and 24h clock time fields
   Icons.tsx                Inline line icons
+  useEdgeScroll.ts         Auto-scroll a box while dragging near its edge (12-month calendar)
 src/planner.ts             Pure logic: slots, matching (findMatches), ranges, validation
 src/planner.test.mjs       Node unit tests for planner.ts
 src/index.css              All styling (Tailwind v4 import + plain CSS classes)

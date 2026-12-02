@@ -252,3 +252,49 @@ export function countSlots(
     0,
   );
 }
+
+/** The ISO date `days` days after `date` (negative for before). */
+export function shiftDate(date: string, days: number) {
+  const day = new Date(`${date}T12:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + days);
+  return day.toISOString().slice(0, 10);
+}
+
+/** Week number (counting Monday-based weeks) and weekday (0 = Monday) of an ISO date. */
+function weekCell(date: string) {
+  const days = Math.round(Date.parse(`${date}T12:00:00Z`) / 86_400_000);
+  // 1 January 1970 was a Thursday, so shift by 3 to make weeks start on Monday.
+  return { week: Math.floor((days + 3) / 7), weekday: (days + 3) % 7 };
+}
+
+/**
+ * The days in the calendar rectangle between two days: the same weekdays, in every week
+ * from the first to the last. Works across months, like dragging in a scrolling calendar.
+ */
+export function datesInRectangle(a: string, b: string) {
+  const [from, to] = [weekCell(a), weekCell(b)];
+  const [firstDay, lastDay] = a <= b ? [a, b] : [b, a];
+  const loWeekday = Math.min(from.weekday, to.weekday);
+  const hiWeekday = Math.max(from.weekday, to.weekday);
+  const out: string[] = [];
+  let day = shiftDate(firstDay, -weekCell(firstDay).weekday);
+  const end = shiftDate(lastDay, 6 - weekCell(lastDay).weekday);
+  while (day <= end) {
+    const { weekday } = weekCell(day);
+    if (weekday >= loWeekday && weekday <= hiWeekday) out.push(day);
+    day = shiftDate(day, 1);
+  }
+  return out;
+}
+
+/**
+ * How far a scroll box should scroll by itself (px per frame) while something is dragged
+ * at `position` along one axis whose visible part runs from `min` to `max`: negative near
+ * or past `min`, positive near or past `max`, 0 in the middle, faster closer to the edge.
+ */
+export function edgeScrollSpeed(position: number, min: number, max: number, zone = 36, maxSpeed = 20) {
+  const z = Math.min(zone, (max - min) / 3);
+  if (position < min + z) return -Math.min(maxSpeed, Math.ceil((min + z - position) / 6));
+  if (position > max - z) return Math.min(maxSpeed, Math.ceil((position - (max - z)) / 6));
+  return 0;
+}

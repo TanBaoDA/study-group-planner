@@ -2406,3 +2406,180 @@
   color: #000;
   font-weight: 700;
 }
+
+/* Create event: twelve months in one scroll box (from Khoi's version, in grayscale). */
+.month-scroll {
+  position: relative;
+  max-height: 452px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.month-weekdays {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 0 16px;
+  border-bottom: 1px solid #ccc;
+  background: #f5f5f5;
+}
+
+.month-title {
+  position: sticky;
+  top: 37px;
+  z-index: 2;
+  padding: 10px 16px 6px;
+  color: #000;
+  background: #fff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.month-block + .month-block {
+  border-top: 1px solid #e5e5e5;
+}
+
+.month-scroll .month-grid {
+  padding: 0 16px 12px;
+}
+
+.month-day.is-editing,
+.month-day.is-editing:hover,
+.legend-box.editing,
+.time-cell.selected.is-editing,
+.time-cell.selected.is-editing:hover:not(:disabled) {
+  color: #fff;
+  border-color: #000;
+  background: repeating-linear-gradient(135deg, #333 0 6px, #777 6px 12px);
+}
+
+.month-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+
+.month-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+/* "Sets the hours your group can mark, not your own free times." */
+.dates-heading {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.group-hours-note {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 6px 10px;
+  gap: 6px;
+  color: #000;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f5f5f5;
+  font-size: 13px;
+}
+
+/* Hours bar above the open-times grid. Same height open or closed, so the grid never jumps. */
+.hours-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 108px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  gap: 8px;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  background: #f5f5f5;
+}
+
+.hours-bar.is-open {
+  border: 2px solid #000;
+  background: #fff;
+  padding: 9px 11px;
+}
+
+.hours-bar-title {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  padding-right: 40px;
+  gap: 2px 10px;
+  font-size: 14px;
+}
+
+.hours-bar-title strong {
+  font-size: 15px;
+}
+
+.hours-bar-title span {
+  color: #333;
+}
+
+.hours-bar-close {
+  position: absolute;
+  top: -4px;
+  right: 0;
+  width: 32px;
+  height: 32px;
+}
+
+.hours-bar-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 44px;
+  gap: 8px 16px;
+}
+
+.hours-bar .time-stepper {
+  width: 200px;
+}
+
+.hours-bar .undo-toast {
+  margin: 0;
+}
+
+.hours-bar .btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: 14px;
+}
+
+/* × on each date heading removes that date (the sticky heading positions it). */
+.remove-date {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: #000;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.remove-date:hover {
+  border-color: #000;
+  background: #e5e5e5;
+}
+
+/* Without the default-times fields: title, duration and time zone share one row. */
+.event-fields {
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto;
+}
+
+.event-fields .timezone-note {
+  grid-column: auto;
+  align-self: end;
+}
