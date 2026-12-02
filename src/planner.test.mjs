@@ -12,7 +12,6 @@ const {
   availabilityRanges,
   findMatches,
   findEarliestSharedTime,
-  datesTooShort,
   slotsBetween,
   countSlots,
   timeLabel,
@@ -170,40 +169,4 @@ test("earliest shared time is cut to the survey window and is null when nobody o
   ];
   assert.equal(findEarliestSharedTime(apart, [day], 480, 1320), null);
   assert.equal(findEarliestSharedTime([], DEFAULT_DATES, 0, 1440), null);
-});
-
-test("per-date times: each date is searched only within its own window", () => {
-  const first = DEFAULT_DATES[0];
-  const responses = [
-    { id: "a", availability: { [first]: slotsBetween(480, 1320), [day]: slotsBetween(480, 1320) } },
-  ];
-  const windows = { [first]: { start: 1020, end: 1320 }, [day]: { start: 480, end: 720 } };
-  const matches = findMatches(responses, [first, day], 240, 480, 1320, windows);
-  assert.deepEqual(
-    matches.map((m) => [m.date, m.start]),
-    [
-      [first, 1020],
-      [first, 1035],
-      [first, 1050],
-      [first, 1065],
-      [first, 1080],
-      [day, 480],
-    ],
-  );
-  assert.deepEqual(findEarliestSharedTime(responses, [first, day], 480, 1320, windows), {
-    date: first,
-    start: 1020,
-    end: 1320,
-  });
-  assert.equal(countSlots(responses[0].availability, [first, day], 480, 1320, windows), 36);
-  assert.deepEqual(availabilityRanges(responses[0].availability, [day], 480, 1320, windows), [
-    { date: day, ranges: [{ start: 480, end: 720 }] },
-  ]);
-});
-
-test("per-date times: dates without their own times use the default window", () => {
-  const windows = { [day]: { start: 600, end: 660 } };
-  assert.deepEqual(datesTooShort(DEFAULT_DATES, 90, 480, 1320, windows), [day]);
-  assert.deepEqual(datesTooShort(DEFAULT_DATES, 60, 480, 1320, windows), []);
-  assert.deepEqual(datesTooShort([day], 15, 480, 1320, { [day]: { start: 700, end: 600 } }), [day]);
 });

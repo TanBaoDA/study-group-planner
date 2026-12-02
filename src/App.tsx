@@ -7,15 +7,12 @@ import {
   availabilityRanges,
   countSlots,
   dateLabel,
-  datesTooShort,
   exampleResponses,
   findEarliestSharedTime,
   findMatches,
   slotsBetween,
   timeLabel,
   type Availability,
-  type DayWindow,
-  type DayWindows,
   type Respondent,
 } from "./planner";
 
@@ -229,193 +226,6 @@ function MonthPicker({
   );
 }
 
-const DAY_PRESETS: { label: string; start: number; end: number }[] = [
-  { label: "Morning", start: 480, end: 720 },
-  { label: "Afternoon", start: 720, end: 1020 },
-  { label: "Evening", start: 1020, end: 1320 },
-  { label: "All day", start: 0, end: 1440 },
-];
-const QUARTER_HOURS = Array.from({ length: 1440 / SLOT_MINUTES + 1 }, (_, i) => i * SLOT_MINUTES);
-
-function TimeSelect({
-  label,
-  value,
-  onChange,
-  min = 0,
-  max = 1440,
-}: {
-  label: string;
-  value: number;
-  onChange: (value: number) => void;
-  min?: number;
-  max?: number;
-}) {
-  return (
-    <select
-      className="time-select"
-      aria-label={label}
-      value={value}
-      onChange={(e) => onChange(Number(e.target.value))}
-    >
-      {QUARTER_HOURS.filter((t) => t >= min && t <= max).map((t) => (
-        <option key={t} value={t}>
-          {timeLabel(t)}
-        </option>
-      ))}
-    </select>
-  );
-}
-
-/**
- * Times for each candidate date. Every date starts with the default daily window;
- * tick one or more dates (Shift-click ticks a range) and set their times in one go,
- * or change a single date in its own row.
- */
-function DayTimes({
-  dates,
-  windows,
-  custom,
-  duration,
-  onSet,
-}: {
-  dates: string[];
-  windows: DayWindows;
-  custom: DayWindows;
-  duration: number;
-  onSet: (dates: string[], window: DayWindow | null) => void;
-}) {
-  const [checked, setChecked] = useState<string[]>([]);
-  const [lastClicked, setLastClicked] = useState<string | null>(null);
-  const [customStart, setCustomStart] = useState(1020);
-  const [customEnd, setCustomEnd] = useState(1200);
-  const ticked = checked.filter((d) => dates.includes(d));
-  const allTicked = dates.length > 0 && ticked.length === dates.length;
-  const toggle = (date: string, shift: boolean) => {
-    if (shift && lastClicked && dates.includes(lastClicked)) {
-      const a = dates.indexOf(lastClicked);
-      const b = dates.indexOf(date);
-      const range = dates.slice(Math.min(a, b), Math.max(a, b) + 1);
-      const on = !ticked.includes(date);
-      setChecked(
-        on ? [...new Set([...ticked, ...range])] : ticked.filter((d) => !range.includes(d)),
-      );
-    } else {
-      setChecked(ticked.includes(date) ? ticked.filter((d) => d !== date) : [...ticked, date]);
-    }
-    setLastClicked(date);
-  };
-  const target = ticked.length ? ticked : [];
-  return (
-    <div className="day-times">
-      <div className="day-times-head">
-        <label className="checkbox-label">
-          <input
-            type="checkbox"
-            checked={allTicked}
-            disabled={!dates.length}
-            onChange={() => setChecked(allTicked ? [] : [...dates])}
-          />
-          Select all dates
-        </label>
-        <span>{ticked.length ? `${ticked.length} selected` : "Tick dates to set their times"}</span>
-      </div>
-      <div className="day-times-apply" role="group" aria-label="Set times for the selected dates">
-        {DAY_PRESETS.map((preset) => (
-          <button
-            key={preset.label}
-            type="button"
-            className="time-chip"
-            disabled={!target.length}
-            onClick={() => onSet(target, { start: preset.start, end: preset.end })}
-          >
-            <strong>{preset.label}</strong>
-            <span>
-              {timeLabel(preset.start)}–{timeLabel(preset.end)}
-            </span>
-          </button>
-        ))}
-        <div className="custom-apply">
-          <TimeSelect
-            label="Custom start"
-            value={customStart}
-            onChange={setCustomStart}
-            max={1425}
-          />
-          <span>–</span>
-          <TimeSelect label="Custom end" value={customEnd} onChange={setCustomEnd} min={15} />
-          <Button
-            variant="secondary"
-            disabled={!target.length || customEnd <= customStart}
-            onClick={() => onSet(target, { start: customStart, end: customEnd })}
-          >
-            Apply
-          </Button>
-        </div>
-        <Button variant="text" disabled={!target.length} onClick={() => onSet(target, null)}>
-          Reset to default
-        </Button>
-      </div>
-      {dates.length ? (
-        <ul className="day-times-list">
-          {dates.map((date) => {
-            const w = windows[date];
-            const isCustom = Boolean(custom[date]);
-            const tooShort = w.end - w.start < duration;
-            const name = dateLabel(date, { weekday: "short", day: "numeric", month: "short" });
-            return (
-              <li key={date} className={ticked.includes(date) ? "is-ticked" : ""}>
-                <label className="day-name">
-                  <input
-                    type="checkbox"
-                    checked={ticked.includes(date)}
-                    onChange={() => undefined}
-                    onClick={(e) => toggle(date, e.shiftKey)}
-                  />
-                  {name}
-                </label>
-                <span className="day-range">
-                  <TimeSelect
-                    label={`${name} start`}
-                    value={w.start}
-                    max={1425}
-                    onChange={(start) =>
-                      onSet([date], { start, end: Math.max(w.end, start + SLOT_MINUTES) })
-                    }
-                  />
-                  <span>–</span>
-                  <TimeSelect
-                    label={`${name} end`}
-                    value={w.end}
-                    min={w.start + SLOT_MINUTES}
-                    onChange={(end) => onSet([date], { start: w.start, end })}
-                  />
-                </span>
-                <span className="day-status">
-                  {tooShort && (
-                    <span className="day-warning">
-                      <Icon name="alert" size={14} />
-                      Under {duration} min
-                    </span>
-                  )}
-                  {isCustom ? (
-                    <button type="button" className="link-btn" onClick={() => onSet([date], null)}>
-                      Reset
-                    </button>
-                  ) : (
-                    !tooShort && <span className="day-default">Default</span>
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="field-note">Select dates in the calendar first.</p>
-      )}
-    </div>
-  );
-}
-
 function AvailabilityCalendar({
   dates,
   start,
@@ -424,7 +234,6 @@ function AvailabilityCalendar({
   onChange,
   readOnly = false,
   disabled = false,
-  windows,
 }: {
   dates: string[];
   start: number;
@@ -433,14 +242,8 @@ function AvailabilityCalendar({
   onChange?: (value: Availability) => void;
   readOnly?: boolean;
   disabled?: boolean;
-  windows?: DayWindows;
 }) {
   const [page, setPage] = useState(0);
-  // A cell is open when it lies inside the organiser's times for that date.
-  const isOpen = (date: string, slot: number) => {
-    const w = windows?.[date];
-    return !w || (slot * SLOT_MINUTES >= w.start && slot * SLOT_MINUTES < w.end);
-  };
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
     date: string;
@@ -488,8 +291,8 @@ function AvailabilityCalendar({
     for (const currentDate of dates.slice(Math.min(from, to), Math.max(from, to) + 1)) {
       const slots = new Set(state.original[currentDate] || []);
       for (let s = lo; s <= hi; s++) {
-        if (state.selecting && isOpen(currentDate, s)) slots.add(s);
-        else if (!state.selecting) slots.delete(s);
+        if (state.selecting) slots.add(s);
+        else slots.delete(s);
       }
       next[currentDate] = [...slots].sort((a, b) => a - b);
     }
@@ -583,7 +386,6 @@ function AvailabilityCalendar({
               value={value}
               readOnly={readOnly}
               disabled={disabled}
-              isOpen={isOpen}
               onPointerStart={(date) => {
                 drag.current = {
                   date,
@@ -617,12 +419,6 @@ function AvailabilityCalendar({
             <i className="legend-box" />
             Not selected
           </span>
-          {windows && !readOnly && (
-            <span>
-              <i className="legend-box closed" />
-              Outside the organiser's times
-            </span>
-          )}
         </div>
         <span>
           {readOnly ? "Read-only availability" : "Click or drag across dates and times to select"}
@@ -639,7 +435,6 @@ function CalendarRow({
   value,
   readOnly,
   disabled,
-  isOpen,
   onPointerStart,
   onToggle,
 }: {
@@ -649,7 +444,6 @@ function CalendarRow({
   value: Availability;
   readOnly: boolean;
   disabled: boolean;
-  isOpen: (date: string, slot: number) => boolean;
   onPointerStart: (date: string) => void;
   onToggle: (date: string) => void;
 }) {
@@ -663,17 +457,6 @@ function CalendarRow({
         {isQuarterHour ? "" : timeLabel(minutes)}
       </div>
       {dates.map((date) => {
-        if (!isOpen(date, slot)) {
-          return (
-            <div
-              key={date}
-              className={`time-cell closed ${isQuarterHour ? "quarter-hour" : ""}`}
-              data-date={date}
-              data-slot={slot}
-              aria-label={`${dateLabel(date, { weekday: "long", day: "numeric", month: "long" })}, ${timeLabel(minutes)}, outside the organiser's times`}
-            />
-          );
-        }
         const selected = (value[date] || []).includes(slot);
         const begins = selected && !(value[date] || []).includes(slot - 1);
         const ends = selected && !(value[date] || []).includes(slot + 1);
@@ -778,38 +561,17 @@ export default function App() {
   const [rangeEnd, setRangeEnd] = useState(900);
   const [rangeError, setRangeError] = useState("");
   const [rangeNotice, setRangeNotice] = useState("");
-  const [dayTimes, setDayTimes] = useState<DayWindows>({});
   const windowStart = fullDay ? 0 : start;
   const windowEnd = fullDay ? 1440 : end;
-  // Effective times for every candidate date: its own times, or the default window.
-  const windows = useMemo<DayWindows>(
-    () =>
-      Object.fromEntries(
-        dates.map((date) => [date, dayTimes[date] ?? { start: windowStart, end: windowEnd }]),
-      ),
-    [dates, dayTimes, windowStart, windowEnd],
-  );
-  const gridStart = dates.length ? Math.min(...dates.map((d) => windows[d].start)) : windowStart;
-  const gridEnd = dates.length ? Math.max(...dates.map((d) => windows[d].end)) : windowEnd;
-  const setTimesFor = (targets: string[], window: DayWindow | null) => {
-    setDayTimes((current) => {
-      const next = { ...current };
-      for (const date of targets) {
-        if (window) next[date] = window;
-        else delete next[date];
-      }
-      return next;
-    });
-  };
-  const selectedSlots = countSlots(availability, dates, windowStart, windowEnd, windows);
+  const selectedSlots = countSlots(availability, dates, windowStart, windowEnd);
   const currentStep = VIEWS.findIndex((v) => v.id === view);
   const matches = useMemo(
-    () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd, windows),
-    [snapshot, dates, duration, windowStart, windowEnd, windows],
+    () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd),
+    [snapshot, dates, duration, windowStart, windowEnd],
   );
   const nearest = useMemo(
-    () => findEarliestSharedTime(snapshot || [], dates, windowStart, windowEnd, windows),
-    [snapshot, dates, windowStart, windowEnd, windows],
+    () => findEarliestSharedTime(snapshot || [], dates, windowStart, windowEnd),
+    [snapshot, dates, windowStart, windowEnd],
   );
   const nearestMinutes = nearest ? nearest.end - nearest.start : 0;
   const displayedResponses = snapshot ?? responses;
@@ -843,17 +605,8 @@ export default function App() {
       setCreateError("Select at least one candidate date.");
       return;
     }
-    if (windowEnd <= windowStart) {
-      setCreateError("The default daily times must end after they start.");
-      return;
-    }
-    const short = datesTooShort(dates, duration, windowStart, windowEnd, windows);
-    if (short.length) {
-      setCreateError(
-        `These dates are shorter than your ${duration}-minute session: ${short
-          .map((d) => dateLabel(d, { weekday: "short", day: "numeric", month: "short" }))
-          .join(", ")}.`,
-      );
+    if (windowEnd <= windowStart || windowEnd - windowStart < duration) {
+      setCreateError("The daily survey window must be at least as long as your session.");
       return;
     }
     setCreateError("");
@@ -929,8 +682,7 @@ export default function App() {
       dates.map((date) => [
         date,
         (availability[date] || []).filter(
-          (slot) =>
-            slot * SLOT_MINUTES >= windows[date].start && slot * SLOT_MINUTES < windows[date].end,
+          (slot) => slot * SLOT_MINUTES >= windowStart && slot * SLOT_MINUTES < windowEnd,
         ),
       ]),
     );
@@ -982,9 +734,8 @@ export default function App() {
       setRangeError("Choose one of the candidate dates.");
       return;
     }
-    const rangeWindow = windows[rangeDate];
-    if (rangeStart < rangeWindow.start || rangeEnd > rangeWindow.end || rangeEnd <= rangeStart) {
-      setRangeError("Choose an end after the start, within the times for that date.");
+    if (rangeStart < windowStart || rangeEnd > windowEnd || rangeEnd <= rangeStart) {
+      setRangeError("Choose an end after the start, within the survey window.");
       return;
     }
     const next = new Set([
@@ -1095,7 +846,7 @@ export default function App() {
                   />
                 </div>
                 <div className="survey-window">
-                  <div className="field-label">Default daily times</div>
+                  <div className="field-label">Daily survey window</div>
                   <div className="clock-fields">
                     <ClockTimeField
                       id="window-start"
@@ -1117,7 +868,7 @@ export default function App() {
                     />
                   </div>
                   <p id="survey-time-hint" className="field-note time-hint">
-                    Used for every date unless you change it below · 15-minute steps
+                    24-hour time · 15-minute steps
                   </p>
                   {!fullDay && end <= start && (
                     <p className="control-error" role="alert">
@@ -1140,22 +891,13 @@ export default function App() {
               </div>
               <section className="dates-field">
                 <div className="dates-heading">
-                  <h2>Candidate dates and times</h2>
+                  <h2>Candidate dates</h2>
                 </div>
                 <p className="field-note">
-                  Pick the dates in the calendar (click, or drag across several days). Then tick
-                  dates on the right and choose their times; Shift-click ticks a range.
+                  Select all the dates your group could meet. Click a day, or drag across several
+                  days.
                 </p>
-                <div className="dates-layout">
-                  <MonthPicker dates={dates} onChange={setDates} />
-                  <DayTimes
-                    dates={dates}
-                    windows={windows}
-                    custom={dayTimes}
-                    duration={duration}
-                    onSet={setTimesFor}
-                  />
-                </div>
+                <MonthPicker dates={dates} onChange={setDates} />
               </section>
             </div>
             {createError && (
@@ -1338,11 +1080,7 @@ export default function App() {
                       onChange={(e) => setRangeStart(Number(e.target.value))}
                     >
                       {times
-                        .filter(
-                          (t) =>
-                            t >= (windows[rangeDate]?.start ?? windowStart) &&
-                            t < (windows[rangeDate]?.end ?? windowEnd),
-                        )
+                        .filter((t) => t >= windowStart && t < windowEnd)
                         .map((t) => (
                           <option value={t} key={t}>
                             {timeLabel(t)}
@@ -1358,11 +1096,7 @@ export default function App() {
                       onChange={(e) => setRangeEnd(Number(e.target.value))}
                     >
                       {times
-                        .filter(
-                          (t) =>
-                            t > (windows[rangeDate]?.start ?? windowStart) &&
-                            t <= (windows[rangeDate]?.end ?? windowEnd),
-                        )
+                        .filter((t) => t > windowStart && t <= windowEnd)
                         .map((t) => (
                           <option value={t} key={t}>
                             {timeLabel(t)}
@@ -1390,9 +1124,8 @@ export default function App() {
             )}
             <AvailabilityCalendar
               dates={dates}
-              start={gridStart}
-              end={gridEnd}
-              windows={windows}
+              start={windowStart}
+              end={windowEnd}
               value={availability}
               onChange={setSelection}
               disabled={saveState === "saved" || saveState === "saving"}
@@ -1669,7 +1402,6 @@ export default function App() {
                               dates,
                               windowStart,
                               windowEnd,
-                              windows,
                             );
                             return (
                               <section className="individual-person" key={person.id}>

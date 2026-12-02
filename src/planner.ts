@@ -2,10 +2,6 @@ export type Availability = Record<string, number[]>;
 export type Respondent = { id: string; name: string; availability: Availability };
 export type Match = { date: string; start: number; end: number };
 export type AvailabilityRange = { start: number; end: number };
-/** Times (minutes from midnight) the organiser opened for one date. */
-export type DayWindow = { start: number; end: number };
-/** Per-date times; a date that is missing uses the default daily window. */
-export type DayWindows = Record<string, DayWindow>;
 
 export const SLOT_MINUTES = 15;
 
@@ -19,29 +15,6 @@ export const DEFAULT_DATES = [
   "2026-09-29",
   "2026-09-30",
 ];
-
-export function dayWindow(
-  date: string,
-  start: number,
-  end: number,
-  windows?: DayWindows,
-): DayWindow {
-  return windows?.[date] ?? { start, end };
-}
-
-/** Dates whose own times are too short for the session (or end before they start). */
-export function datesTooShort(
-  dates: string[],
-  duration: number,
-  start: number,
-  end: number,
-  windows?: DayWindows,
-) {
-  return dates.filter((date) => {
-    const w = dayWindow(date, start, end, windows);
-    return w.end - w.start < duration;
-  });
-}
 
 export function timeLabel(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
@@ -89,15 +62,13 @@ export function availabilityRanges(
   dates: string[],
   start = 0,
   end = 1440,
-  windows?: DayWindows,
 ) {
   return dates.flatMap((date) => {
-    const w = dayWindow(date, start, end, windows);
     const slots = [
       ...new Set(
         (availability[date] || []).filter((slot) => {
           const minutes = slot * SLOT_MINUTES;
-          return minutes >= w.start && minutes < w.end;
+          return minutes >= start && minutes < end;
         }),
       ),
     ].sort((a, b) => a - b);
@@ -156,7 +127,6 @@ export function findMatches(
   duration: number,
   start: number,
   end: number,
-  windows?: DayWindows,
 ): Match[] {
   if (
     !responses.length ||
@@ -168,8 +138,7 @@ export function findMatches(
     return [];
   const matches: Match[] = [];
   for (const date of dates) {
-    const w = dayWindow(date, start, end, windows);
-    for (let candidate = w.start; candidate + duration <= w.end; candidate += SLOT_MINUTES) {
+    for (let candidate = start; candidate + duration <= end; candidate += SLOT_MINUTES) {
       const slots = slotsBetween(candidate, candidate + duration);
       if (
         responses.every((person) =>
@@ -194,13 +163,11 @@ export function findEarliestSharedTime(
   dates: string[],
   start: number,
   end: number,
-  windows?: DayWindows,
 ): Match | null {
   if (!responses.length) return null;
+  const firstSlot = Math.ceil(start / SLOT_MINUTES);
+  const lastSlot = Math.floor(end / SLOT_MINUTES);
   for (const date of [...dates].sort()) {
-    const w = dayWindow(date, start, end, windows);
-    const firstSlot = Math.ceil(w.start / SLOT_MINUTES);
-    const lastSlot = Math.floor(w.end / SLOT_MINUTES);
     let blockStart: number | null = null;
     for (let slot = firstSlot; slot < lastSlot; slot++) {
       const everyoneFree = responses.every((person) =>
@@ -223,15 +190,13 @@ export function countSlots(
   dates: string[],
   start: number,
   end: number,
-  windows?: DayWindows,
 ) {
-  return dates.reduce((total, date) => {
-    const w = dayWindow(date, start, end, windows);
-    return (
+  return dates.reduce(
+    (total, date) =>
       total +
       (availability[date] || []).filter(
-        (slot) => slot * SLOT_MINUTES >= w.start && slot * SLOT_MINUTES < w.end,
-      ).length
-    );
-  }, 0);
+        (slot) => slot * SLOT_MINUTES >= start && slot * SLOT_MINUTES < end,
+      ).length,
+    0,
+  );
 }
