@@ -1179,6 +1179,8 @@ export default function App() {
   const [resultsError, setResultsError] = useState(false);
   const [individualOpen, setIndividualOpen] = useState(false);
   const [demoOpen, setDemoOpen] = useState(false);
+  // The organiser opened Availability from Share ("Add my own times"): show a way back.
+  const [ownTimes, setOwnTimes] = useState(false);
   const [failSave, setFailSave] = useState(false);
   const [failResults, setFailResults] = useState(false);
   // The participant's own hours bar: blocks of free time clicked in the grid, and Undo.
@@ -1738,6 +1740,19 @@ export default function App() {
             ))}
           </nav>
         )}
+        {view === "availability" && ownTimes && (
+          <Button
+            variant="text"
+            className="back-link"
+            onClick={() => {
+              setOwnTimes(false);
+              navigate("share");
+            }}
+          >
+            <Icon name="arrow" size={16} className="icon-flip" />
+            Back to Share link
+          </Button>
+        )}
         <div className="page-heading">
           <div>
             <h1>{pageTitles[view]}</h1>
@@ -1988,7 +2003,13 @@ export default function App() {
             <div className="action-footer">
               <span className="demo-note">Demo links do not store or protect data.</span>
               <div className="footer-actions">
-                <Button variant="text" onClick={() => navigate("availability")}>
+                <Button
+                  variant="text"
+                  onClick={() => {
+                    setOwnTimes(true);
+                    navigate("availability");
+                  }}
+                >
                   Add my own times
                 </Button>
                 <Button variant="secondary" onClick={() => navigate("results")}>

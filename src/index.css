@@ -3261,7 +3261,7 @@ h2,
   font-weight: 700;
 }
 
-/* Logo: lowercase s and i around TUD (TU Delft), with a blinking terminal caret. */
+/* Logo: lowercase s and i around TUD (TU Delft), with a still underscore. */
 .brand {
   gap: 0;
 }
@@ -3279,27 +3279,6 @@ h2,
 
 .logo-tud {
   color: var(--accent);
-}
-
-.logo-caret {
-  display: inline-block;
-  width: 0.5em;
-  height: 0.75em;
-  margin-left: 4px;
-  background: var(--accent);
-  animation: caret-blink 1.1s steps(1) infinite;
-}
-
-@keyframes caret-blink {
-  50% {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .logo-caret {
-    animation: none;
-  }
 }
 
 /* No picture placeholders next to names. */
@@ -3363,4 +3342,44 @@ h2,
 
 .month-picker.is-locked .month-day:not(.is-selected):hover {
   background: transparent;
+}
+
+/* Blocks being edited: a lighter shade of their own colour, no stripes. */
+.time-cell.selected.is-editing,
+.time-cell.selected.is-editing:hover:not(:disabled),
+.legend-box.editing {
+  color: var(--free-ink);
+  background: var(--accent-soft);
+}
+
+.open-times .time-cell.selected.is-editing,
+.open-times .time-cell.selected.is-editing:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface));
+}
+
+.month-day.is-editing,
+.month-day.is-editing:hover {
+  color: var(--free-ink);
+  background: var(--accent-mid);
+}
+
+/* Logo: a still underscore, like a terminal prompt. */
+.logo-caret {
+  color: var(--accent);
+}
+
+.logo-caret::before {
+  content: "_";
+}
+
+/* Organiser adding own times: way back to the Share step. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.icon-flip {
+  transform: scaleX(-1);
 }
