@@ -38,6 +38,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
    - Click a cell to toggle it.
    - **Drag in any direction, including diagonally**: the rectangle between the start cell and the current cell (across dates and times) is selected, like when2meet. Starting a drag on a selected cell erases the rectangle instead. Works with mouse, touch and pen.
    - Or type a time range with "Enter time range".
+   - After **Submit availability**, a confirmation page shows a short summary of what was sent (total time and the times per date) with "Change my times".
 4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. Opening Results fetches the responses automatically, and the top card shows the **nearest time everyone is free**, the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
 
 The "Prototype examples" menu (bottom right) loads demo scenarios (no responses yet, no shared time, etc.) for usability tests.

@@ -96,8 +96,26 @@ export function roundClockTime(raw: string, allowEndOfDay = false): number | nul
   return allowEndOfDay ? rounded : Math.min(rounded, 1440 - SLOT_MINUTES);
 }
 
+// toLocaleDateString builds a new formatter on every call, which is slow when every grid
+// cell needs a label (hundreds per render). Reuse one formatter per set of options and
+// remember the labels already made.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const labels = new Map<string, string>();
+
 export function dateLabel(date: string, options: Intl.DateTimeFormatOptions = {}) {
-  return new Date(`${date}T12:00:00`).toLocaleDateString("en-GB", options);
+  const optionsKey = JSON.stringify(options);
+  const key = `${date}|${optionsKey}`;
+  let label = labels.get(key);
+  if (label === undefined) {
+    let formatter = formatters.get(optionsKey);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat("en-GB", options);
+      formatters.set(optionsKey, formatter);
+    }
+    label = formatter.format(new Date(`${date}T12:00:00`));
+    labels.set(key, label);
+  }
+  return label;
 }
 
 export function slotsBetween(start: number, end: number) {

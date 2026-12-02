@@ -1,6 +1,9 @@
 import { Icon } from "./components/Icons";
 import { DurationStepper } from "./components/PlannerControls";
 import {
+  memo,
+  useCallback,
+  useDeferredValue,
   useEffect,
   useMemo,
   useRef,
@@ -117,16 +120,25 @@ function useEdgeScroll(
 ): EdgeScroll {
   const latest = useRef({ follow, insets, maxSpeed });
   latest.current = { follow, insets, maxSpeed };
-  const state = useRef({ active: false, pointer: null as { x: number; y: number } | null, frame: 0 });
+  const state = useRef({
+    active: false,
+    pointer: null as { x: number; y: number } | null,
+    frame: 0,
+  });
 
-  const api = useRef<EdgeScroll & { followPointer: () => void } | null>(null);
+  const api = useRef<(EdgeScroll & { followPointer: () => void }) | null>(null);
   if (!api.current) {
     const area = (box: HTMLElement) => {
       const rect = box.getBoundingClientRect();
       const { top = 0, left = 0 } = latest.current.insets?.(box) ?? {};
       const x0 = rect.left + box.clientLeft;
       const y0 = rect.top + box.clientTop;
-      return { left: x0 + left, top: y0 + top, right: x0 + box.clientWidth, bottom: y0 + box.clientHeight };
+      return {
+        left: x0 + left,
+        top: y0 + top,
+        right: x0 + box.clientWidth,
+        bottom: y0 + box.clientHeight,
+      };
     };
     const followPointer = () => {
       const box = ref.current;
@@ -243,9 +255,8 @@ function MonthPicker({
   const edge = useEdgeScroll(
     scrollRef,
     (x, y) => {
-      const over = document
-        .elementFromPoint(x, y)
-        ?.closest<HTMLElement>("[data-month-date]")?.dataset.monthDate;
+      const over = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-month-date]")
+        ?.dataset.monthDate;
       if (over) applyDrag(over);
     },
     {
@@ -275,9 +286,9 @@ function MonthPicker({
   }, [edge]);
   // Arrow keys move between days, across months.
   const moveFocus = (e: KeyboardEvent, date: string) => {
-    const step = ({ ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>)[
-      e.key
-    ];
+    const step = (
+      { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } as Record<string, number>
+    )[e.key];
     if (!step) return;
     e.preventDefault();
     const next = shiftDate(date, step);
@@ -333,14 +344,21 @@ function MonthPicker({
                         if (e.button !== 0) return;
                         e.preventDefault();
                         e.currentTarget.releasePointerCapture?.(e.pointerId);
-                        drag.current = { anchor: date, last: "", selecting: !selected, original: dates };
+                        drag.current = {
+                          anchor: date,
+                          last: "",
+                          selecting: !selected,
+                          original: dates,
+                        };
                         applyDrag(date);
                         edge.begin();
                       }}
                       onClick={(e) => {
                         // Pointer clicks are handled by the drag above; this keeps the keyboard working.
                         if (e.detail === 0)
-                          onChange(selected ? dates.filter((d) => d !== date) : [...dates, date].sort());
+                          onChange(
+                            selected ? dates.filter((d) => d !== date) : [...dates, date].sort(),
+                          );
                       }}
                     >
                       {i + 1}
@@ -466,7 +484,37 @@ function TimeStepper({
   );
 }
 
-function AvailabilityCalendar({
+/**
+ * A function whose identity never changes but always runs the latest `fn`. Passing these to
+ * the memoised grid lets it skip re-rendering hundreds of cells on unrelated changes (typing
+ * a name or a title), without ever calling an out-of-date callback.
+ */
+function useStableCallback<Args extends unknown[], Result>(fn: (...args: Args) => Result) {
+  const latest = useRef(fn);
+  latest.current = fn;
+  return useCallback((...args: Args) => latest.current(...args), []);
+}
+
+const OPEN_TIMES_LABELS = {
+  selected: "Open for meeting",
+  empty: "Closed",
+  hint: "Drag to open or close · Double-click a block to remove it · × removes a date",
+};
+
+/** 22 quarter-hours -> "5 h 30 min". */
+function formatHours(slots: number) {
+  const minutes = slots * SLOT_MINUTES;
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (!hours) return `${rest} min`;
+  return rest ? `${hours} h ${rest} min` : `${hours} h`;
+}
+
+// Pretend network time for create, save and results. Long enough to see the spinner, short
+// enough that the prototype does not feel slow (it used to be 650–850 ms).
+const FAKE_NETWORK_MS = 300;
+
+const AvailabilityCalendar = memo(function AvailabilityCalendar({
   dates,
   start,
   end,
@@ -566,6 +614,52 @@ function AvailabilityCalendar({
     }
     onChange(next);
   };
+  // Row handlers keep one identity (see useStableCallback), so unchanged rows can skip
+  // re-rendering while a drag only changes a few of them.
+  const rowDoubleClick = useStableCallback((date: string, cellSlot: number) => {
+    window.clearTimeout(clickTimer.current);
+    onBlockDoubleClick?.(date, cellSlot);
+  });
+  const rowPointerStart = useStableCallback((date: string, slot: number) => {
+    const selected = (value[date] || []).includes(slot);
+    const state: NonNullable<typeof drag.current> = {
+      date,
+      start: slot,
+      selecting: !selected,
+      original: value,
+      last: "",
+      pending: Boolean(onBlockClick),
+    };
+    drag.current = state;
+    if (!onBlockClick) {
+      applyDrag(date, slot);
+      return;
+    }
+    state.click = () => {
+      if (selected) {
+        // Wait briefly, so a double-click can remove the block instead.
+        window.clearTimeout(clickTimer.current);
+        clickTimer.current = window.setTimeout(() => onBlockClick(date, slot), 300);
+      } else {
+        drag.current = { ...state, pending: false };
+        applyDrag(date, slot);
+        drag.current = null;
+      }
+    };
+  });
+  const rowToggle = useStableCallback((date: string, slot: number) => {
+    const current = value[date] || [];
+    if (onBlockClick && current.includes(slot)) {
+      onBlockClick(date, slot);
+      return;
+    }
+    onChange?.({
+      ...value,
+      [date]: current.includes(slot)
+        ? current.filter((s) => s !== slot)
+        : [...current, slot].sort((a, b) => a - b),
+    });
+  });
   return (
     <div className={`availability-calendar ${readOnly ? "read-only" : ""}`}>
       <div className="calendar-toolbar">
@@ -680,54 +774,9 @@ function AvailabilityCalendar({
               disabled={disabled}
               isOpen={isOpen}
               isEditing={isEditing}
-              onBlockDoubleClick={
-                onBlockDoubleClick
-                  ? (date, cellSlot) => {
-                      window.clearTimeout(clickTimer.current);
-                      onBlockDoubleClick(date, cellSlot);
-                    }
-                  : undefined
-              }
-              onPointerStart={(date) => {
-                const selected = (value[date] || []).includes(slot);
-                const state: NonNullable<typeof drag.current> = {
-                  date,
-                  start: slot,
-                  selecting: !selected,
-                  original: value,
-                  last: "",
-                  pending: Boolean(onBlockClick),
-                };
-                drag.current = state;
-                if (!onBlockClick) {
-                  applyDrag(date, slot);
-                  return;
-                }
-                state.click = () => {
-                  if (selected) {
-                    // Wait briefly, so a double-click can remove the block instead.
-                    window.clearTimeout(clickTimer.current);
-                    clickTimer.current = window.setTimeout(() => onBlockClick(date, slot), 300);
-                  } else {
-                    drag.current = { ...state, pending: false };
-                    applyDrag(date, slot);
-                    drag.current = null;
-                  }
-                };
-              }}
-              onToggle={(date) => {
-                const current = value[date] || [];
-                if (onBlockClick && current.includes(slot)) {
-                  onBlockClick(date, slot);
-                  return;
-                }
-                onChange?.({
-                  ...value,
-                  [date]: current.includes(slot)
-                    ? current.filter((s) => s !== slot)
-                    : [...current, slot].sort((a, b) => a - b),
-                });
-              }}
+              onBlockDoubleClick={onBlockDoubleClick ? rowDoubleClick : undefined}
+              onPointerStart={rowPointerStart}
+              onToggle={rowToggle}
             />
           ))}
         </div>
@@ -758,9 +807,23 @@ function AvailabilityCalendar({
       </div>
     </div>
   );
-}
+});
 
-function CalendarRow({
+type CalendarRowProps = {
+  slot: number;
+  dates: string[];
+  emptyColumns: number;
+  value: Availability;
+  readOnly: boolean;
+  disabled: boolean;
+  isOpen: (date: string, slot: number) => boolean;
+  isEditing?: (date: string, slot: number) => boolean;
+  onBlockDoubleClick?: (date: string, slot: number) => void;
+  onPointerStart: (date: string, slot: number) => void;
+  onToggle: (date: string, slot: number) => void;
+};
+
+const CalendarRow = memo(function CalendarRow({
   slot,
   dates,
   emptyColumns,
@@ -772,19 +835,7 @@ function CalendarRow({
   onBlockDoubleClick,
   onPointerStart,
   onToggle,
-}: {
-  slot: number;
-  dates: string[];
-  emptyColumns: number;
-  value: Availability;
-  readOnly: boolean;
-  disabled: boolean;
-  isOpen: (date: string, slot: number) => boolean;
-  isEditing?: (date: string, slot: number) => boolean;
-  onBlockDoubleClick?: (date: string, slot: number) => void;
-  onPointerStart: (date: string) => void;
-  onToggle: (date: string) => void;
-}) {
+}: CalendarRowProps) {
   const minutes = slot * SLOT_MINUTES;
   const isQuarterHour = minutes % 30 !== 0;
   return (
@@ -842,10 +893,10 @@ function CalendarRow({
               if (e.button !== 0) return;
               e.preventDefault();
               e.currentTarget.releasePointerCapture?.(e.pointerId);
-              onPointerStart(date);
+              onPointerStart(date, slot);
             }}
             onClick={(e) => {
-              if (e.detail === 0) onToggle(date);
+              if (e.detail === 0) onToggle(date, slot);
             }}
             onDoubleClick={onBlockDoubleClick ? () => onBlockDoubleClick(date, slot) : undefined}
           >
@@ -858,6 +909,35 @@ function CalendarRow({
       ))}
     </>
   );
+}, sameRow);
+
+/** A row only needs to redraw when something shown in its own cells changed. */
+function sameRow(a: CalendarRowProps, b: CalendarRowProps) {
+  if (
+    a.slot !== b.slot ||
+    a.emptyColumns !== b.emptyColumns ||
+    a.readOnly !== b.readOnly ||
+    a.disabled !== b.disabled ||
+    a.onBlockDoubleClick !== b.onBlockDoubleClick ||
+    a.onPointerStart !== b.onPointerStart ||
+    a.onToggle !== b.onToggle ||
+    a.dates.length !== b.dates.length
+  ) {
+    return false;
+  }
+  const { slot } = b;
+  return b.dates.every((date, i) => {
+    if (a.dates[i] !== date) return false;
+    if (a.isOpen(date, slot) !== b.isOpen(date, slot)) return false;
+    const before = a.value[date] || [];
+    const after = b.value[date] || [];
+    if (before === after)
+      return Boolean(a.isEditing?.(date, slot)) === Boolean(b.isEditing?.(date, slot));
+    return (
+      [slot - 1, slot, slot + 1].every((s) => before.includes(s) === after.includes(s)) &&
+      Boolean(a.isEditing?.(date, slot)) === Boolean(b.isEditing?.(date, slot))
+    );
+  });
 }
 
 // The organiser's steps. Availability is the participant's page (and optional for the organiser),
@@ -1068,18 +1148,53 @@ export default function App() {
     for (const [date, slots] of Object.entries(next)) setDateOpen(date, slots);
     setEditing(null);
   };
-  const isEditingCell = (date: string, slot: number) =>
-    Boolean(
-      editing &&
+  const isEditingCell = useCallback(
+    (date: string, slot: number) =>
+      Boolean(
+        editing &&
         (editing.all ||
           editing.blocks.some(
-            (b) =>
-              b.date === date && slot * SLOT_MINUTES >= b.start && slot * SLOT_MINUTES < b.end,
+            (b) => b.date === date && slot * SLOT_MINUTES >= b.start && slot * SLOT_MINUTES < b.end,
           )),
-    );
+      ),
+    [editing],
+  );
+  const dateNote = useCallback(
+    (date: string) =>
+      datesTooShort([date], duration, openTimes).length ? `Under ${duration} min` : null,
+    [duration, openTimes],
+  );
+  // The Create grid redraws hundreds of cells when dates change. Let React draw it at low
+  // priority, so dragging across the month calendar stays smooth and the grid catches up.
+  const gridNow = useMemo(() => ({ dates, openTimes }), [dates, openTimes]);
+  const grid = useDeferredValue(gridNow);
+  // Stable callbacks for the memoised grids (see useStableCallback).
+  const paintFromGrid = useStableCallback((next: Availability) => {
+    setEditing(null);
+    paintOpenTimes(next);
+  });
+  const stableSelectBlock = useStableCallback(selectBlock);
+  const stableRemoveOpenBlock = useStableCallback(removeOpenBlock);
+  const stableRemoveDate = useStableCallback(removeDate);
   const editingDates = editing ? (editing.all ? dates : editing.blocks.map((b) => b.date)) : [];
   const selectedSlots = countSlots(availability, dates, windowStart, windowEnd, openTimes);
   const isParticipant = view === "availability";
+  // What this person submitted, for the confirmation page.
+  const submittedAvailability = responses.find((r) => r.id === "you")?.availability ?? {};
+  const submittedRanges = availabilityRanges(
+    submittedAvailability,
+    dates,
+    windowStart,
+    windowEnd,
+    openTimes,
+  );
+  const submittedSlots = countSlots(
+    submittedAvailability,
+    dates,
+    windowStart,
+    windowEnd,
+    openTimes,
+  );
   const currentStep = ORGANISER_STEPS.findIndex((v) => v.id === view);
   const matches = useMemo(
     () => findMatches(snapshot || [], dates, duration, windowStart, windowEnd, openTimes),
@@ -1102,12 +1217,12 @@ export default function App() {
     window.history.replaceState(null, "", url);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
-  const setSelection = (next: Availability) => {
+  const setSelection = useCallback((next: Availability) => {
     setAvailability(next);
     setSaveState("editing");
     setSaveError("");
     setRangeNotice("");
-  };
+  }, []);
   const createEvent = async () => {
     if (!durationValid) {
       setCreateError("Check the session duration before creating your event.");
@@ -1132,7 +1247,7 @@ export default function App() {
     }
     setCreateError("");
     setCreating(true);
-    await new Promise((resolve) => setTimeout(resolve, 650));
+    await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
     setCreated(true);
     setCreating(false);
     setResponses(exampleResponses(dates).slice(0, 2));
@@ -1190,7 +1305,7 @@ export default function App() {
     }
     setSaveState("saving");
     setSaveError("");
-    await new Promise((resolve) => setTimeout(resolve, 750));
+    await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
     if (failSave) {
       setFailSave(false);
       setSaveState("error");
@@ -1218,7 +1333,7 @@ export default function App() {
     }
     setLoadingResults(true);
     setResultsError(false);
-    await new Promise((resolve) => setTimeout(resolve, 850));
+    await new Promise((resolve) => setTimeout(resolve, FAKE_NETWORK_MS));
     setLoadingResults(false);
     if (failResults) {
       setFailResults(false);
@@ -1317,21 +1432,21 @@ export default function App() {
       </header>
       <main className={`planner-box view-${view}`}>
         {!isParticipant && (
-        <nav className="step-nav" aria-label="Planning steps">
-          {ORGANISER_STEPS.map((item, i) => (
-            <button
-              key={item.id}
-              className={`step-item ${view === item.id ? "active" : ""} ${created && i < currentStep ? "done" : ""}`}
-              onClick={() => navigate(item.id)}
-              aria-current={view === item.id ? "step" : undefined}
-            >
-              <span className="step-number">
-                {created && i < currentStep ? <Icon name="check" size={16} /> : i + 1}
-              </span>
-              {item.label}
-            </button>
-          ))}
-        </nav>
+          <nav className="step-nav" aria-label="Planning steps">
+            {ORGANISER_STEPS.map((item, i) => (
+              <button
+                key={item.id}
+                className={`step-item ${view === item.id ? "active" : ""} ${created && i < currentStep ? "done" : ""}`}
+                onClick={() => navigate(item.id)}
+                aria-current={view === item.id ? "step" : undefined}
+              >
+                <span className="step-number">
+                  {created && i < currentStep ? <Icon name="check" size={16} /> : i + 1}
+                </span>
+                {item.label}
+              </button>
+            ))}
+          </nav>
         )}
         <div className="page-heading">
           <div>
@@ -1392,8 +1507,8 @@ export default function App() {
                   </p>
                 </div>
                 <p className="field-note">
-                  Pick dates in the calendar: click, or drag across days, even into the next
-                  months. Then adjust the open times for each date in the grid.
+                  Pick dates in the calendar: click, or drag across days, even into the next months.
+                  Then adjust the open times for each date in the grid.
                 </p>
                 <div className="dates-layout">
                   <MonthPicker dates={dates} editing={editingDates} onChange={pickDates} />
@@ -1520,29 +1635,18 @@ export default function App() {
                     </div>
                     {dates.length ? (
                       <AvailabilityCalendar
-                        dates={dates}
+                        dates={grid.dates}
                         start={0}
                         end={1440}
                         scrollTo={windowStart}
-                        value={openTimes}
-                        onChange={(next) => {
-                          setEditing(null);
-                          paintOpenTimes(next);
-                        }}
-                        onBlockClick={selectBlock}
+                        value={grid.openTimes}
+                        onChange={paintFromGrid}
+                        onBlockClick={stableSelectBlock}
                         isEditing={isEditingCell}
-                        onBlockDoubleClick={removeOpenBlock}
-                        onRemoveDate={removeDate}
-                        dateNote={(date) =>
-                          datesTooShort([date], duration, openTimes).length
-                            ? `Under ${duration} min`
-                            : null
-                        }
-                        labels={{
-                          selected: "Open for meeting",
-                          empty: "Closed",
-                          hint: "Drag to open or close · Double-click a block to remove it · × removes a date",
-                        }}
+                        onBlockDoubleClick={stableRemoveOpenBlock}
+                        onRemoveDate={stableRemoveDate}
+                        dateNote={dateNote}
+                        labels={OPEN_TIMES_LABELS}
                       />
                     ) : (
                       <p className="field-note">Pick at least one date to set its times.</p>
@@ -1673,7 +1777,53 @@ export default function App() {
           </div>
         )}
 
-        {view === "availability" && (
+        {view === "availability" && saveState === "saved" && (
+          <section className="sent-card" role="status" aria-live="polite">
+            <span className="sent-icon" aria-hidden="true">
+              <Icon name="check" size={26} />
+            </span>
+            <h2>Thanks, {name.trim().split(/\s+/)[0]}. Your times are in.</h2>
+            <p className="sent-lead">
+              The organiser sees when everyone is free and picks a time for <strong>{title}</strong>
+              .
+            </p>
+            <div className="sent-summary">
+              <div className="sent-summary-head">
+                <span>You marked</span>
+                <strong>{formatHours(submittedSlots)}</strong>
+                <span>
+                  on {submittedRanges.length} {submittedRanges.length === 1 ? "date" : "dates"}
+                </span>
+              </div>
+              <dl className="sent-times">
+                {submittedRanges.map(({ date, ranges }) => (
+                  <div key={date}>
+                    <dt>{dateLabel(date, { weekday: "short", day: "numeric", month: "short" })}</dt>
+                    <dd>
+                      {ranges
+                        .map((range) => `${timeLabel(range.start)}–${timeLabel(range.end)}`)
+                        .join(", ")}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <p className="sent-note">
+              Times in Europe/Amsterdam. Open the same link again to change them.
+            </p>
+            <div className="sent-actions">
+              <Button variant="secondary" onClick={() => setSaveState("editing")}>
+                Change my times
+              </Button>
+              <Button variant="text" onClick={() => navigate("results")}>
+                View organiser results
+                <Icon name="arrow" size={18} />
+              </Button>
+            </div>
+          </section>
+        )}
+
+        {view === "availability" && saveState !== "saved" && (
           <div className="availability-view">
             <div className="availability-top">
               <EventSummary title={title} dates={dates} duration={duration} />
@@ -1687,7 +1837,7 @@ export default function App() {
                   placeholder="e.g. Alex Morgan"
                   value={name}
                   maxLength={50}
-                  disabled={saveState === "saved" || saveState === "saving"}
+                  disabled={saveState === "saving"}
                   onChange={(e) => {
                     setName(e.target.value);
                     setSaveState("editing");
@@ -1704,14 +1854,14 @@ export default function App() {
                   setRangeOpen(!rangeOpen);
                   if (!dates.includes(rangeDate)) setRangeDate(dates[0]);
                 }}
-                disabled={saveState === "saved" || saveState === "saving"}
+                disabled={saveState === "saving"}
               >
                 <Icon name="keyboard" size={19} />
                 Enter time range
                 <Icon name="chevron" size={15} />
               </Button>
             </div>
-            {rangeOpen && saveState !== "saved" && (
+            {rangeOpen && (
               <div className="range-form">
                 <div className="range-fields">
                   <label>
@@ -1785,21 +1935,12 @@ export default function App() {
               open={openTimes}
               value={availability}
               onChange={setSelection}
-              disabled={saveState === "saved" || saveState === "saving"}
+              disabled={saveState === "saving"}
             />
             {saveError && (
               <div className="error-message" role="alert">
                 <Icon name="alert" size={18} />
                 {saveError}
-              </div>
-            )}
-            {saveState === "saved" && (
-              <div className="saved-banner" role="status">
-                <Icon name="check" size={19} />
-                <strong>Availability saved.</strong>
-                <Button variant="text" onClick={() => setSaveState("editing")}>
-                  Edit availability
-                </Button>
               </div>
             )}
             <div className="action-footer availability-footer">
@@ -1808,9 +1949,7 @@ export default function App() {
                   {selectedSlots ? `${selectedSlots / 4} hours selected` : "No times selected"}
                 </strong>
                 <span>
-                  {saveState === "saved" ? (
-                    "Saved"
-                  ) : saveState === "editing" ? (
+                  {saveState === "editing" ? (
                     "Unsaved changes"
                   ) : saveState === "error" ? (
                     "Not saved"
@@ -1823,27 +1962,20 @@ export default function App() {
                   )}
                 </span>
               </div>
-              {saveState === "saved" ? (
-                <Button onClick={() => navigate("results")}>
-                  View organiser results
-                  <Icon name="arrow" size={18} />
-                </Button>
-              ) : (
-                <Button onClick={() => void submitAvailability()} disabled={saveState === "saving"}>
-                  {saveState === "saving" ? (
-                    <>
-                      <span className="spinner" />
-                      Saving availability…
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="calendar-check" size={22} />
-                      {saveState === "error" ? "Try submitting again" : "Submit availability"}
-                      <Icon name="arrow" size={18} />
-                    </>
-                  )}
-                </Button>
-              )}
+              <Button onClick={() => void submitAvailability()} disabled={saveState === "saving"}>
+                {saveState === "saving" ? (
+                  <>
+                    <span className="spinner" />
+                    Saving availability…
+                  </>
+                ) : (
+                  <>
+                    <Icon name="calendar-check" size={22} />
+                    {saveState === "error" ? "Try submitting again" : "Submit availability"}
+                    <Icon name="arrow" size={18} />
+                  </>
+                )}
+              </Button>
             </div>
           </div>
         )}
