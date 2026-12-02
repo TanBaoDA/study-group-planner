@@ -2759,7 +2759,7 @@
   margin-top: 0;
   margin-bottom: 24px;
   padding: 20px 24px;
-  border-color: transparent;
+  border-color: var(--accent-mid);
   border-radius: 12px;
   background: var(--accent-soft);
 }
@@ -2899,100 +2899,12 @@
   margin-top: 8px;
 }
 
-/* ---------- Minimal layer: fewer frames, more white space ---------- */
+/* ---------- Sideways time grids ---------- */
 
-/* The page itself is no longer a big box; sections are separated by space. */
-.planner-box {
-  border: 0;
-  background: transparent;
-  padding-inline: 0;
-}
-
-.page-heading {
-  margin-bottom: 20px;
-}
-
-/* Plain blocks without their own frame. */
-.event-summary,
-.create-duration,
-.dates-field,
-.timezone-note,
-.results-paper,
-.individual-panel,
-.response-line,
-.duration-card {
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 0;
-}
-
-.action-footer {
-  border-top: 0;
-}
-
-/* Share: the two links sit side by side, only the private one is tinted (it is a warning). */
-.share-card {
-  border-color: transparent;
-  background: transparent;
-  padding-inline: 0;
-}
-
-.share-card.private-card {
-  padding-inline: 20px;
-  border-color: transparent;
-  border-radius: 12px;
-  background: var(--peach);
-}
-
-.share-card.private-card .field-note {
-  color: var(--peach-ink);
-}
-
-/* Notes that need attention keep a soft fill but lose the border. */
-.group-hours-note,
-.hours-bar {
-  border-color: transparent;
-}
-
-/* Grids and calendar keep one light outline; their inner bands are plain white. */
-.availability-calendar,
-.month-picker {
-  border-color: var(--line);
-  border-radius: 12px;
-}
-
-.calendar-toolbar,
-.calendar-legend,
-.month-toolbar,
-.month-weekdays,
-.calendar-corner,
-.date-heading {
-  background: var(--surface);
-}
-
-.time-label {
-  border-right-color: var(--line);
-}
-
-.date-heading {
-  border-bottom-color: var(--line);
-}
-
-.match-slot,
-.no-match-state,
-.match-success {
-  border-color: transparent;
-}
-
-.respondent-avatar {
-  border-color: transparent;
-  border-radius: 50%;
-}
-
-/* Only the times grid is wide: on Create it shows every date with a sticky time column. */
+/* Every date sits side by side with a sticky time column; the grid scrolls sideways. */
 .open-times .time-grid {
   --time-column: 64px;
-  --date-column: 104px;
+  --date-column: 96px;
 }
 
 .time-grid {
@@ -3004,31 +2916,101 @@
   font-size: 13px;
 }
 
-/* Create: title, duration and time zone on one line, tops aligned. */
+/* ---------- Layout: aligned top row, frames only where they group things ---------- */
+
+/* Create: title, duration and time zone are three fields on one line,
+   labels and controls level with each other. */
 .event-fields {
+  grid-template-columns: minmax(0, 1fr) auto minmax(200px, 240px);
   align-items: start;
-  column-gap: 32px;
+  column-gap: 24px;
 }
 
-.event-fields .create-duration,
-.event-fields .timezone-note {
-  margin: 0;
-  padding-block: 0;
-}
-
-.event-fields .timezone-note {
-  align-self: start;
-  margin-top: 40px;
-  color: var(--muted);
-}
-
-.create-form .dates-field {
-  padding-top: 8px;
-}
-
-/* The hours bar is plain until a block is being edited. */
-.hours-bar:not(.is-open) {
+.event-fields .create-duration {
+  padding: 0;
+  border: 0;
   background: transparent;
-  padding-inline: 0;
-  padding-top: 0;
+}
+
+.timezone-field .timezone-note {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0;
+  padding: 0 12px;
+  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--soft);
+}
+
+.create-form {
+  row-gap: 24px;
+}
+
+/* The Create grid gets the height next to the calendar, so more hours show at once. */
+.open-times .calendar-scroll {
+  height: clamp(380px, calc(100dvh - 400px), 640px);
+}
+
+/* Share: the event line is plain text; the two link cards stay framed,
+   and the private one is tinted because it is a warning. */
+/* The event line (title, dates, duration, time zone) is plain text on every page. */
+.event-summary {
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.share-view > .event-summary {
+  margin-bottom: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.share-card.private-card {
+  border-color: var(--peach);
+  background: var(--peach);
+}
+
+.share-card.private-card .field-note {
+  color: var(--peach-ink);
+}
+
+.timezone-field .timezone-note {
+  width: 100%;
+}
+
+/* The calendar is as tall as the hours grid beside it, so neither leaves a gap. */
+@media (min-width: 1321px) {
+  .dates-layout {
+    align-items: stretch;
+  }
+
+  .dates-layout > .month-picker {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .dates-layout > .month-picker > .month-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    max-height: none;
+  }
+}
+
+.share-view > .share-card {
+  align-self: stretch;
+}
+
+/* "No shared time" sits inside the results card, so it needs no second frame. */
+.results-paper .no-match-state {
+  border-color: transparent;
+  background: var(--soft);
+}
+
+/* The participant grid takes the height left under the event line. */
+.view-availability .calendar-scroll {
+  height: clamp(360px, calc(100dvh - 440px), 800px);
 }

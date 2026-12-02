@@ -54,7 +54,8 @@ The "Prototype examples" menu (bottom right) loads demo scenarios (no responses 
 - One font (`system-ui`), sizes 14 / 16 / 24 px, bold for headings.
 - Images, logo and avatars are still placeholders: grey box with a diagonal X (`.wireframe-placeholder`).
 - Buttons 40 px high, 8 px radius. Primary = `--accent` fill + white text, secondary = white + border, tertiary = underlined text.
-- Spacing on an 8 px grid. Few frames: page sections have no box; only the calendar, the time grid, inputs and buttons keep a 1 px `--line` border. Tinted boxes are kept for warnings (private link) and the nearest-time card.
+- Spacing on an 8 px grid. Frames group things: the page card, the Create dates section, the calendar, the time grids, the two link cards on Share and the Results cards. The event line (title, dates, duration, time zone) is plain text. Tinted boxes mark the hours bar, warnings (private link) and the nearest-time card.
+- Create's top row has three aligned fields: Event title, Session duration and Time zone.
 - Text is short: instructions and warnings only, no slogans or encouragement lines.
 - Time unit is **15 minutes** everywhere (`SLOT_MINUTES` in `src/planner.ts`): durations 15–1440 min in 15-min steps, survey window in 15-min steps, one grid row per 15 min.
 - Accessibility: text contrast at least 4.5:1 and control borders at least 3:1 (ratios are noted next to each token), visible green focus outline, all controls reachable by keyboard, never colour alone (hatching, labels, check marks).

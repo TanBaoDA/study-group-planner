@@ -1501,10 +1501,13 @@ export default function App() {
                     onValidityChange={setDurationValid}
                   />
                 </div>
-                <p className="timezone-note">
-                  <Icon name="globe" size={17} />
-                  Europe/Amsterdam
-                </p>
+                <div className="timezone-field">
+                  <span className="field-label">Time zone</span>
+                  <p className="timezone-note">
+                    <Icon name="globe" size={17} />
+                    Europe/Amsterdam
+                  </p>
+                </div>
               </div>
               <section className="dates-field">
                 <div className="dates-heading">
