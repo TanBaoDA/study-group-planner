@@ -8,6 +8,8 @@
     url("/fonts/Gridon.otf") format("opentype"),
     url("/fonts/Gridon.ttf") format("truetype");
   font-display: swap;
+  /* The free demo has letters only; digits and punctuation come from the next font. */
+  unicode-range: U+0020, U+0041-005A, U+0061-007A;
 }
 
 @layer base {
@@ -3280,10 +3282,11 @@ h2,
   display: inline-flex;
   align-items: baseline;
   font-family: var(--font-display);
-  font-size: 24px;
+  font-size: 30px;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  -webkit-text-stroke: 0.7px currentColor;
   color: var(--ink);
 }
 
@@ -3315,4 +3318,32 @@ h2,
 /* No picture placeholders next to names. */
 .respondent {
   gap: 0;
+}
+
+/* The result time is mostly digits, so it stays in Cascadia Code. */
+.nearest-time {
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+
+/* Logo letters inherit colour, so the stroke follows the accent on TUD. */
+.logo-tud {
+  -webkit-text-stroke-color: var(--accent);
+}
+
+p.availability-instructions {
+  display: block;
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
+/* Gridon (demo) is thin: keep it for the logo and page titles, section titles use bold Cascadia Code. */
+h2,
+.sent-card h2 {
+  font-family: var(--font-body);
+  letter-spacing: 0;
+}
+
+.page-heading h1 {
+  -webkit-text-stroke: 0.5px currentColor;
 }

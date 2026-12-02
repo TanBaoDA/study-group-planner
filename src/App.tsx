@@ -392,6 +392,153 @@ function MonthPicker({
   );
 }
 
+type HoursEdit = {
+  /** True for "every date"; otherwise the blocks clicked in the grid. */
+  all: boolean;
+  blocks: { date: string; start: number; end: number }[];
+  from: number;
+  to: number;
+};
+
+const shortDateLabel = (date: string) =>
+  dateLabel(date, { weekday: "short", day: "numeric", month: "short" });
+
+/**
+ * The bar above a time grid: idle, it explains how to type exact hours and offers an
+ * "all dates" action and Undo; with blocks selected, it shows From/To steppers.
+ * Used by the organiser's open times (Create) and the participant's free times.
+ */
+function HoursBar({
+  label,
+  editing,
+  onEdit,
+  onApply,
+  onRemove,
+  allTitle,
+  allNote,
+  allApply,
+  idleAction,
+  undo,
+  onUndo,
+}: {
+  label: string;
+  editing: HoursEdit | null;
+  onEdit: (next: HoursEdit | null) => void;
+  onApply: (from: number, to: number) => void;
+  onRemove: () => void;
+  allTitle: string;
+  allNote: string;
+  allApply: string;
+  idleAction: ReactNode;
+  undo: { label: string } | null;
+  onUndo: () => void;
+}) {
+  return (
+    <div
+      className={`hours-bar ${editing ? "is-open" : ""}`}
+      role="region"
+      aria-label={label}
+      onKeyDown={(e) => {
+        if (!editing) return;
+        if (e.key === "Escape") onEdit(null);
+        if (e.key === "Enter") {
+          // Read both fields as typed, so "17 Tab 22 Enter" works in one go.
+          const [from, to] = [
+            ...e.currentTarget.querySelectorAll<HTMLInputElement>(".time-stepper input"),
+          ].map((input) => roundClockTime(input.value, true));
+          if (from != null && to != null) onApply(from, to);
+        }
+      }}
+    >
+      {editing ? (
+        <>
+          <div className="hours-bar-title">
+            <strong>
+              {editing.all
+                ? allTitle
+                : editing.blocks.length === 1
+                  ? `Hours for ${shortDateLabel(editing.blocks[0].date)}, ${timeLabel(editing.blocks[0].start)}–${timeLabel(editing.blocks[0].end)}`
+                  : `Hours for ${editing.blocks.length} blocks`}
+            </strong>
+            <span>{editing.all ? allNote : "Click more blocks to change them together."}</span>
+            <button
+              type="button"
+              className="icon-btn hours-bar-close"
+              aria-label="Close without changing"
+              onClick={() => onEdit(null)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <div className="hours-bar-fields">
+            <TimeStepper
+              key={`from-${editing.all}`}
+              id="hours-from"
+              label="From"
+              value={editing.from}
+              min={0}
+              max={1425}
+              onChange={(v) =>
+                onEdit({
+                  ...editing,
+                  from: v,
+                  to: editing.to <= v ? v + SLOT_MINUTES : editing.to,
+                })
+              }
+            />
+            <TimeStepper
+              key={`to-${editing.all}`}
+              id="hours-to"
+              label="To"
+              value={editing.to}
+              min={editing.from + SLOT_MINUTES}
+              max={1440}
+              onChange={(v) => onEdit({ ...editing, to: v })}
+            />
+            <div className="day-editor-actions">
+              <Button
+                onClick={() => onApply(editing.from, editing.to)}
+                disabled={editing.to <= editing.from}
+              >
+                <Icon name="check" size={16} />
+                {editing.all
+                  ? allApply
+                  : editing.blocks.length > 1
+                    ? `Apply to ${editing.blocks.length} blocks`
+                    : "Apply"}
+              </Button>
+              {!editing.all && (
+                <Button variant="secondary" onClick={onRemove}>
+                  <Icon name="close" size={14} />
+                  {editing.blocks.length > 1 ? "Remove blocks" : "Remove block"}
+                </Button>
+              )}
+            </div>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="hours-bar-title">
+            <strong>Type exact hours</strong>
+            <span>Click a block (or several) to edit its hours. Double-click removes it.</span>
+          </div>
+          <div className="hours-bar-fields">
+            {idleAction}
+            {undo && (
+              <p className="undo-toast" role="status">
+                {undo.label}
+                <button type="button" className="link-btn" onClick={onUndo}>
+                  Undo
+                </button>
+              </p>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function TimeStepper({
   id,
   label,
@@ -1022,20 +1169,12 @@ export default function App() {
   const [demoOpen, setDemoOpen] = useState(false);
   const [failSave, setFailSave] = useState(false);
   const [failResults, setFailResults] = useState(false);
-  const [rangeOpen, setRangeOpen] = useState(false);
-  const [rangeDate, setRangeDate] = useState(DEFAULT_DATES[1]);
-  const [rangeStart, setRangeStart] = useState(840);
-  const [rangeEnd, setRangeEnd] = useState(900);
-  const [rangeError, setRangeError] = useState("");
-  const [rangeNotice, setRangeNotice] = useState("");
+  // The participant's own hours bar: blocks of free time clicked in the grid, and Undo.
+  const [freeEditing, setFreeEditing] = useState<HoursEdit | null>(null);
+  const [freeUndo, setFreeUndo] = useState<{ label: string; before: Availability } | null>(null);
   const [openOverrides, setOpenOverrides] = useState<Availability>({});
   // Blocks selected in the grid to type their hours, or every date ("Set hours for all dates").
-  const [editing, setEditing] = useState<{
-    all: boolean;
-    blocks: { date: string; start: number; end: number }[];
-    from: number;
-    to: number;
-  } | null>(null);
+  const [editing, setEditing] = useState<HoursEdit | null>(null);
   const [undo, setUndo] = useState<{
     label: string;
     before: { dates: string[]; overrides: Availability; start: number; end: number };
@@ -1254,8 +1393,115 @@ export default function App() {
     setAvailability(next);
     setSaveState("editing");
     setSaveError("");
-    setRangeNotice("");
   }, []);
+  // Participant: the same block editing as the organiser's grid, on their own free times.
+  const freeBlockAt = (date: string, slot: number) => {
+    const slots = availability[date] || [];
+    let first = slot;
+    let last = slot;
+    while (slots.includes(first - 1)) first--;
+    while (slots.includes(last + 1)) last++;
+    return { first, last };
+  };
+  const keepFreeUndo = (label: string) => setFreeUndo({ label, before: availability });
+  const restoreFreeUndo = () => {
+    if (!freeUndo) return;
+    setSelection(freeUndo.before);
+    setFreeUndo(null);
+    setFreeEditing(null);
+  };
+  useEffect(() => {
+    if (!freeUndo) return;
+    const timer = window.setTimeout(() => setFreeUndo(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [freeUndo]);
+  // Free time can only sit inside the organiser's open times for that date.
+  const withinOpen = (date: string, slots: number[]) =>
+    slots.filter((s) => (openTimes[date] || []).includes(s));
+  const selectFreeBlock = (date: string, slot: number) => {
+    const { first, last } = freeBlockAt(date, slot);
+    const block = { date, start: first * SLOT_MINUTES, end: (last + 1) * SLOT_MINUTES };
+    if (freeEditing && !freeEditing.all) {
+      const same = (b: typeof block) => b.date === block.date && b.start === block.start;
+      const blocks = freeEditing.blocks.some(same)
+        ? freeEditing.blocks.filter((b) => !same(b))
+        : [...freeEditing.blocks, block];
+      setFreeEditing(blocks.length ? { ...freeEditing, blocks } : null);
+      return;
+    }
+    setFreeEditing({ all: false, blocks: [block], from: block.start, to: block.end });
+  };
+  const applyFreeHours = (from: number, to: number) => {
+    if (!freeEditing || to <= from) return;
+    const next: Availability = { ...availability };
+    if (freeEditing.all) {
+      keepFreeUndo(`Marked ${timeLabel(from)}–${timeLabel(to)} on every date.`);
+      for (const date of dates) {
+        next[date] = [
+          ...new Set([...(next[date] || []), ...withinOpen(date, slotsBetween(from, to))]),
+        ].sort((a, b) => a - b);
+      }
+    } else {
+      keepFreeUndo(
+        freeEditing.blocks.length === 1
+          ? `Changed ${shortDateLabel(freeEditing.blocks[0].date)} to ${timeLabel(from)}–${timeLabel(to)}.`
+          : `Changed ${freeEditing.blocks.length} blocks to ${timeLabel(from)}–${timeLabel(to)}.`,
+      );
+      for (const block of freeEditing.blocks) {
+        const old = slotsBetween(block.start, block.end);
+        next[block.date] = [
+          ...new Set([
+            ...(next[block.date] || []).filter((s) => !old.includes(s)),
+            ...withinOpen(block.date, slotsBetween(from, to)),
+          ]),
+        ].sort((a, b) => a - b);
+      }
+    }
+    setSelection(next);
+    setFreeEditing(null);
+  };
+  const removeFreeBlocks = () => {
+    if (!freeEditing || freeEditing.all) return;
+    keepFreeUndo(
+      freeEditing.blocks.length === 1
+        ? `Removed ${shortDateLabel(freeEditing.blocks[0].date)} ${timeLabel(freeEditing.blocks[0].start)}–${timeLabel(freeEditing.blocks[0].end)}.`
+        : `Removed ${freeEditing.blocks.length} blocks.`,
+    );
+    const next: Availability = { ...availability };
+    for (const block of freeEditing.blocks) {
+      const old = slotsBetween(block.start, block.end);
+      next[block.date] = (next[block.date] || []).filter((s) => !old.includes(s));
+    }
+    setSelection(next);
+    setFreeEditing(null);
+  };
+  const removeFreeBlock = (date: string, slot: number) => {
+    const slots = availability[date] || [];
+    if (!slots.includes(slot)) return;
+    const { first, last } = freeBlockAt(date, slot);
+    keepFreeUndo(
+      `Removed ${shortDateLabel(date)} ${timeLabel(first * SLOT_MINUTES)}–${timeLabel((last + 1) * SLOT_MINUTES)}.`,
+    );
+    setSelection({ ...availability, [date]: slots.filter((s) => s < first || s > last) });
+    setFreeEditing(null);
+  };
+  const isEditingFree = useCallback(
+    (date: string, slot: number) =>
+      Boolean(
+        freeEditing &&
+        !freeEditing.all &&
+        freeEditing.blocks.some(
+          (b) => b.date === date && slot * SLOT_MINUTES >= b.start && slot * SLOT_MINUTES < b.end,
+        ),
+      ),
+    [freeEditing],
+  );
+  const paintFree = useStableCallback((next: Availability) => {
+    setFreeEditing(null);
+    setSelection(next);
+  });
+  const stableSelectFreeBlock = useStableCallback(selectFreeBlock);
+  const stableRemoveFreeBlock = useStableCallback(removeFreeBlock);
   const createEvent = async () => {
     if (!durationValid) {
       setCreateError("Check the session duration before creating your event.");
@@ -1403,28 +1649,6 @@ export default function App() {
     setIndividualOpen(false);
     navigate("results");
   };
-  const addRange = () => {
-    if (!dates.includes(rangeDate)) {
-      setRangeError("Choose one of the candidate dates.");
-      return;
-    }
-    if (
-      rangeEnd <= rangeStart ||
-      !slotsBetween(rangeStart, rangeEnd).every((s) => openTimes[rangeDate].includes(s))
-    ) {
-      setRangeError("Choose an end after the start, within the organiser's times for that date.");
-      return;
-    }
-    const next = new Set([
-      ...(availability[rangeDate] || []),
-      ...slotsBetween(rangeStart, rangeEnd),
-    ]);
-    setSelection({ ...availability, [rangeDate]: [...next].sort((a, b) => a - b) });
-    setRangeError("");
-    setRangeNotice(
-      `Added ${timeLabel(rangeStart)}–${timeLabel(rangeEnd)} on ${dateLabel(rangeDate, { day: "numeric", month: "short" })}.`,
-    );
-  };
   const pageTitles: Record<View, string> = {
     create: "Create a study event",
     share: "Share your event",
@@ -1542,123 +1766,30 @@ export default function App() {
                 <div className="dates-layout">
                   <MonthPicker dates={dates} editing={editingDates} onChange={pickDates} />
                   <div className="open-times">
-                    <div
-                      className={`hours-bar ${editing ? "is-open" : ""}`}
-                      role="region"
-                      aria-label="Hours for the selected blocks"
-                      onKeyDown={(e) => {
-                        if (!editing) return;
-                        if (e.key === "Escape") setEditing(null);
-                        if (e.key === "Enter") {
-                          // Read both fields as typed, so "17 Tab 22 Enter" works in one go.
-                          const [from, to] = [
-                            ...e.currentTarget.querySelectorAll<HTMLInputElement>(
-                              ".time-stepper input",
-                            ),
-                          ].map((input) => roundClockTime(input.value, true));
-                          if (from != null && to != null) applyHours(from, to);
-                        }
-                      }}
-                    >
-                      {editing ? (
-                        <>
-                          <div className="hours-bar-title">
-                            <strong>
-                              {editing.all
-                                ? "Hours for all dates"
-                                : editing.blocks.length === 1
-                                  ? `Hours for ${shortDate(editing.blocks[0].date)}, ${timeLabel(editing.blocks[0].start)}–${timeLabel(editing.blocks[0].end)}`
-                                  : `Hours for ${editing.blocks.length} blocks`}
-                            </strong>
-                            <span>
-                              {editing.all
-                                ? "Replaces the times of every date. New dates get these hours too."
-                                : "Click more blocks to change them together."}
-                            </span>
-                            <button
-                              type="button"
-                              className="icon-btn hours-bar-close"
-                              aria-label="Close without changing"
-                              onClick={() => setEditing(null)}
-                            >
-                              <Icon name="close" size={14} />
-                            </button>
-                          </div>
-                          <div className="hours-bar-fields">
-                            <TimeStepper
-                              key={`from-${editing.all}`}
-                              id="hours-from"
-                              label="From"
-                              value={editing.from}
-                              min={0}
-                              max={1425}
-                              onChange={(v) =>
-                                setEditing({
-                                  ...editing,
-                                  from: v,
-                                  to: editing.to <= v ? v + SLOT_MINUTES : editing.to,
-                                })
-                              }
-                            />
-                            <TimeStepper
-                              key={`to-${editing.all}`}
-                              id="hours-to"
-                              label="To"
-                              value={editing.to}
-                              min={editing.from + SLOT_MINUTES}
-                              max={1440}
-                              onChange={(v) => setEditing({ ...editing, to: v })}
-                            />
-                            <div className="day-editor-actions">
-                              <Button
-                                onClick={() => applyHours(editing.from, editing.to)}
-                                disabled={editing.to <= editing.from}
-                              >
-                                <Icon name="check" size={16} />
-                                {editing.all
-                                  ? "Apply to all dates"
-                                  : editing.blocks.length > 1
-                                    ? `Apply to ${editing.blocks.length} blocks`
-                                    : "Apply"}
-                              </Button>
-                              {!editing.all && (
-                                <Button variant="secondary" onClick={removeSelectedBlocks}>
-                                  <Icon name="close" size={14} />
-                                  {editing.blocks.length > 1 ? "Remove blocks" : "Remove block"}
-                                </Button>
-                              )}
-                            </div>
-                          </div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="hours-bar-title">
-                            <strong>Type exact hours</strong>
-                            <span>Click a block (or several) to edit its hours.</span>
-                          </div>
-                          <div className="hours-bar-fields">
-                            <Button
-                              variant="secondary"
-                              disabled={!dates.length}
-                              onClick={() =>
-                                setEditing({ all: true, blocks: [], from: start, to: end })
-                              }
-                            >
-                              <Icon name="clock" size={16} />
-                              Set hours for all dates
-                            </Button>
-                            {undo && (
-                              <p className="undo-toast" role="status">
-                                {undo.label}
-                                <button type="button" className="link-btn" onClick={restoreUndo}>
-                                  Undo
-                                </button>
-                              </p>
-                            )}
-                          </div>
-                        </>
-                      )}
-                    </div>
+                    <HoursBar
+                      label="Hours for the selected blocks"
+                      editing={editing}
+                      onEdit={setEditing}
+                      onApply={applyHours}
+                      onRemove={removeSelectedBlocks}
+                      allTitle="Hours for all dates"
+                      allNote="Replaces the times of every date. New dates get these hours too."
+                      allApply="Apply to all dates"
+                      undo={undo}
+                      onUndo={restoreUndo}
+                      idleAction={
+                        <Button
+                          variant="secondary"
+                          disabled={!dates.length}
+                          onClick={() =>
+                            setEditing({ all: true, blocks: [], from: start, to: end })
+                          }
+                        >
+                          <Icon name="clock" size={16} />
+                          Set hours for all dates
+                        </Button>
+                      }
+                    />
                     {dates.length ? (
                       <AvailabilityCalendar
                         dates={grid.dates}
@@ -1870,95 +2001,48 @@ export default function App() {
                 />
               </div>
             </div>
-            <div className="availability-instructions">
-              <p>Click or drag across dates and times to mark when you're free.</p>
-              <Button
-                variant="text"
-                onClick={() => {
-                  setRangeOpen(!rangeOpen);
-                  if (!dates.includes(rangeDate)) setRangeDate(dates[0]);
-                }}
-                disabled={saveState === "saving"}
-              >
-                <Icon name="keyboard" size={19} />
-                Enter time range
-                <Icon name="chevron" size={15} />
-              </Button>
-            </div>
-            {rangeOpen && (
-              <div className="range-form">
-                <div className="range-fields">
-                  <label>
-                    Date
-                    <select
-                      aria-label="Date"
-                      value={rangeDate}
-                      onChange={(e) => setRangeDate(e.target.value)}
-                    >
-                      {dates.map((date) => (
-                        <option key={date} value={date}>
-                          {dateLabel(date, { weekday: "short", day: "numeric", month: "short" })}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Start
-                    <select
-                      aria-label="Start"
-                      value={rangeStart}
-                      onChange={(e) => setRangeStart(Number(e.target.value))}
-                    >
-                      {times
-                        .filter((t) => t >= gridStart && t < gridEnd)
-                        .map((t) => (
-                          <option value={t} key={t}>
-                            {timeLabel(t)}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <label>
-                    End
-                    <select
-                      aria-label="End"
-                      value={rangeEnd}
-                      onChange={(e) => setRangeEnd(Number(e.target.value))}
-                    >
-                      {times
-                        .filter((t) => t > gridStart && t <= gridEnd)
-                        .map((t) => (
-                          <option value={t} key={t}>
-                            {timeLabel(t)}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
-                  <Button variant="secondary" onClick={addRange} disabled={saveState === "saving"}>
-                    <Icon name="plus" size={17} />
-                    Add range
-                  </Button>
-                </div>
-                {rangeError && (
-                  <p className="range-error" role="alert">
-                    {rangeError}
-                  </p>
-                )}
-                {rangeNotice && (
-                  <p className="range-success" role="status">
-                    <Icon name="check" size={16} />
-                    {rangeNotice}
-                  </p>
-                )}
-              </div>
-            )}
+            <p className="availability-instructions">
+              Click or drag across dates and times to mark when you're free.
+            </p>
+            <HoursBar
+              label="Hours for your selected blocks"
+              editing={freeEditing}
+              onEdit={setFreeEditing}
+              onApply={applyFreeHours}
+              onRemove={removeFreeBlocks}
+              allTitle="Mark the same hours on every date"
+              allNote="Adds these hours to every date, inside the organiser's times. Your other times stay."
+              allApply="Mark on all dates"
+              undo={freeUndo}
+              onUndo={restoreFreeUndo}
+              idleAction={
+                <Button
+                  variant="secondary"
+                  disabled={!dates.length || saveState === "saving"}
+                  onClick={() =>
+                    setFreeEditing({
+                      all: true,
+                      blocks: [],
+                      from: gridStart,
+                      to: Math.min(gridEnd, gridStart + 120),
+                    })
+                  }
+                >
+                  <Icon name="clock" size={16} />
+                  Same hours on all dates
+                </Button>
+              }
+            />
             <AvailabilityCalendar
               dates={dates}
               start={gridStart}
               end={gridEnd}
               open={openTimes}
               value={availability}
-              onChange={setSelection}
+              onChange={paintFree}
+              onBlockClick={stableSelectFreeBlock}
+              isEditing={isEditingFree}
+              onBlockDoubleClick={stableRemoveFreeBlock}
               disabled={saveState === "saving"}
             />
             {saveError && (
