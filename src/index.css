@@ -2286,10 +2286,6 @@
   min-width: 0;
 }
 
-.open-times .time-grid {
-  grid-template-columns: 64px repeat(7, minmax(72px, 1fr)) !important;
-}
-
 .open-times .time-cell.selected {
   cursor: pointer;
 }
@@ -2663,7 +2659,11 @@
 .open-times .time-cell.selected.is-editing:hover:not(:disabled) {
   color: var(--free-ink);
   border-color: var(--accent);
-  background: repeating-linear-gradient(135deg, var(--accent-mid) 0 6px, var(--accent-soft) 6px 12px);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--accent-mid) 0 6px,
+    var(--accent-soft) 6px 12px
+  );
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
@@ -2759,7 +2759,7 @@
   margin-top: 0;
   margin-bottom: 24px;
   padding: 20px 24px;
-  border-color: var(--accent-mid);
+  border-color: transparent;
   border-radius: 12px;
   background: var(--accent-soft);
 }
@@ -2897,4 +2897,138 @@
   justify-content: center;
   gap: 16px;
   margin-top: 8px;
+}
+
+/* ---------- Minimal layer: fewer frames, more white space ---------- */
+
+/* The page itself is no longer a big box; sections are separated by space. */
+.planner-box {
+  border: 0;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.page-heading {
+  margin-bottom: 20px;
+}
+
+/* Plain blocks without their own frame. */
+.event-summary,
+.create-duration,
+.dates-field,
+.timezone-note,
+.results-paper,
+.individual-panel,
+.response-line,
+.duration-card {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.action-footer {
+  border-top: 0;
+}
+
+/* Share: the two links sit side by side, only the private one is tinted (it is a warning). */
+.share-card {
+  border-color: transparent;
+  background: transparent;
+  padding-inline: 0;
+}
+
+.share-card.private-card {
+  padding-inline: 20px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: var(--peach);
+}
+
+.share-card.private-card .field-note {
+  color: var(--peach-ink);
+}
+
+/* Notes that need attention keep a soft fill but lose the border. */
+.group-hours-note,
+.hours-bar {
+  border-color: transparent;
+}
+
+/* Grids and calendar keep one light outline; their inner bands are plain white. */
+.availability-calendar,
+.month-picker {
+  border-color: var(--line);
+  border-radius: 12px;
+}
+
+.calendar-toolbar,
+.calendar-legend,
+.month-toolbar,
+.month-weekdays,
+.calendar-corner,
+.date-heading {
+  background: var(--surface);
+}
+
+.time-label {
+  border-right-color: var(--line);
+}
+
+.date-heading {
+  border-bottom-color: var(--line);
+}
+
+.match-slot,
+.no-match-state,
+.match-success {
+  border-color: transparent;
+}
+
+.respondent-avatar {
+  border-color: transparent;
+  border-radius: 50%;
+}
+
+/* Only the times grid is wide: on Create it shows every date with a sticky time column. */
+.open-times .time-grid {
+  --time-column: 64px;
+  --date-column: 104px;
+}
+
+.time-grid {
+  min-width: 0;
+}
+
+.date-pagination > span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* Create: title, duration and time zone on one line, tops aligned. */
+.event-fields {
+  align-items: start;
+  column-gap: 32px;
+}
+
+.event-fields .create-duration,
+.event-fields .timezone-note {
+  margin: 0;
+  padding-block: 0;
+}
+
+.event-fields .timezone-note {
+  align-self: start;
+  margin-top: 40px;
+  color: var(--muted);
+}
+
+.create-form .dates-field {
+  padding-top: 8px;
+}
+
+/* The hours bar is plain until a block is being edited. */
+.hours-bar:not(.is-open) {
+  background: transparent;
+  padding-inline: 0;
+  padding-top: 0;
 }

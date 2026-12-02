@@ -552,7 +552,6 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
   onBlockDoubleClick?: (date: string, slot: number) => void;
   labels?: { selected: string; empty: string; hint: string };
 }) {
-  const [page, setPage] = useState(0);
   const isOpen = (date: string, slot: number) => !open || (open[date] || []).includes(slot);
   const scrollRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{
@@ -566,12 +565,61 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
     click?: () => void;
   } | null>(null);
   const clickTimer = useRef(0);
-  const visibleDates = dates.slice(page * 7, page * 7 + 7);
+  // All dates sit side by side; the grid scrolls sideways when they don't fit.
+  const visibleDates = dates;
   const rows = slotsBetween(start, end);
-  const pages = Math.max(1, Math.ceil(dates.length / 7));
+  const [sideways, setSideways] = useState({ canLeft: false, canRight: false });
+  const measureSideways = () => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const canLeft = box.scrollLeft > 1;
+    const canRight = box.scrollLeft + box.clientWidth < box.scrollWidth - 1;
+    setSideways((current) =>
+      current.canLeft === canLeft && current.canRight === canRight
+        ? current
+        : { canLeft, canRight },
+    );
+  };
   useEffect(() => {
-    setPage((p) => Math.min(p, pages - 1));
-  }, [pages]);
+    measureSideways();
+    window.addEventListener("resize", measureSideways);
+    return () => window.removeEventListener("resize", measureSideways);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dates.length]);
+  const scrollDates = (direction: number) => {
+    const box = scrollRef.current;
+    if (!box) return;
+    const column = box.querySelector<HTMLElement>(".date-heading")?.offsetWidth ?? 120;
+    const corner = box.querySelector<HTMLElement>(".calendar-corner")?.offsetWidth ?? 0;
+    // Move by the dates that fit on screen, minus one so the last one stays in view.
+    const step = Math.max(1, Math.floor((box.clientWidth - corner) / column) - 1) * column;
+    box.scrollBy({ left: direction * step, behavior: "smooth" });
+  };
+  // While dragging, follow the pointer, and scroll by itself near the grid's edges.
+  const followGrid = (x: number, y: number) => {
+    const state = drag.current;
+    if (!state) return;
+    const cell = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-date][data-slot]");
+    if (!cell?.dataset.date || !cell.dataset.slot) return;
+    const slot = Number(cell.dataset.slot);
+    // Moving to another cell turns a pending click into a drag.
+    if (state.pending && (cell.dataset.date !== state.date || slot !== state.start)) {
+      state.pending = false;
+    }
+    if (!state.pending) applyDrag(cell.dataset.date, slot);
+  };
+  const edge = useEdgeScroll(scrollRef, (x, y) => followGrid(x, y), {
+    insets: (box) => ({
+      top: box.querySelector<HTMLElement>(".calendar-corner")?.offsetHeight ?? 0,
+      left: box.querySelector<HTMLElement>(".calendar-corner")?.offsetWidth ?? 0,
+    }),
+    maxSpeed: 14,
+  });
+  useEffect(() => {
+    const move = (e: PointerEvent) => edge.track(e.clientX, e.clientY);
+    window.addEventListener("pointermove", move);
+    return () => window.removeEventListener("pointermove", move);
+  }, [edge]);
   useEffect(() => {
     if (scrollRef.current) {
       const rowHeight =
@@ -584,6 +632,7 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
     const stop = (e: PointerEvent) => {
       const state = drag.current;
       drag.current = null;
+      edge.end();
       if (e.type === "pointerup" && state?.pending) state.click?.();
     };
     window.addEventListener("pointerup", stop);
@@ -631,6 +680,7 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
       pending: Boolean(onBlockClick),
     };
     drag.current = state;
+    edge.begin();
     if (!onBlockClick) {
       applyDrag(date, slot);
       return;
@@ -671,63 +721,43 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
               : "No dates selected"}
           </strong>
         </div>
-        <div className="date-pagination">
-          <span>
-            Page {page + 1} of {pages}
-          </span>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Previous date page"
-            disabled={page === 0}
-            onClick={() => setPage(page - 1)}
-          >
-            <Icon name="left" size={16} />
-          </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label="Next date page"
-            disabled={page === pages - 1}
-            onClick={() => setPage(page + 1)}
-          >
-            <Icon name="right" size={16} />
-          </button>
-        </div>
+        {(sideways.canLeft || sideways.canRight) && (
+          <div className="date-pagination">
+            <span>{dates.length} dates · scroll sideways for more</span>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Show earlier dates"
+              disabled={!sideways.canLeft}
+              onClick={() => scrollDates(-1)}
+            >
+              <Icon name="left" size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Show later dates"
+              disabled={!sideways.canRight}
+              onClick={() => scrollDates(1)}
+            >
+              <Icon name="right" size={16} />
+            </button>
+          </div>
+        )}
       </div>
       <div
         className="calendar-scroll"
         ref={scrollRef}
         tabIndex={0}
-        aria-label="Availability calendar, scroll to see more times"
+        onScroll={measureSideways}
+        aria-label="Availability calendar, scroll to see more times and dates"
       >
         <div
           className="time-grid"
           style={{
-            gridTemplateColumns: "86px repeat(7, minmax(100px, 1fr))",
+            gridTemplateColumns: `var(--time-column, 86px) repeat(${Math.max(1, visibleDates.length)}, minmax(var(--date-column, 112px), 1fr))`,
           }}
-          onPointerMove={
-            readOnly
-              ? undefined
-              : (e) => {
-                  const state = drag.current;
-                  if (!state) return;
-                  const cell = document
-                    .elementFromPoint(e.clientX, e.clientY)
-                    ?.closest<HTMLElement>("[data-date][data-slot]");
-                  if (cell?.dataset.date && cell.dataset.slot) {
-                    const slot = Number(cell.dataset.slot);
-                    // Moving to another cell turns a pending click into a drag.
-                    if (
-                      state.pending &&
-                      (cell.dataset.date !== state.date || slot !== state.start)
-                    ) {
-                      state.pending = false;
-                    }
-                    if (!state.pending) applyDrag(cell.dataset.date, slot);
-                  }
-                }
-          }
+          onPointerMove={readOnly ? undefined : (e) => followGrid(e.clientX, e.clientY)}
         >
           <div className="calendar-corner">
             <span>Time</span>
@@ -756,19 +786,12 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
               </div>
             );
           })}
-          {Array.from({ length: 7 - visibleDates.length }, (_, index) => (
-            <div
-              key={`empty-heading-${index}`}
-              className="date-heading empty-date-column"
-              aria-hidden="true"
-            />
-          ))}
           {rows.map((slot) => (
             <CalendarRow
               key={slot}
               slot={slot}
               dates={visibleDates}
-              emptyColumns={7 - visibleDates.length}
+              emptyColumns={0}
               value={value}
               readOnly={readOnly}
               disabled={disabled}
@@ -798,12 +821,7 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
             </span>
           )}
         </div>
-        <span>
-          {labels?.hint ??
-            (readOnly
-              ? "Read-only availability"
-              : "Click or drag across dates and times to select")}
-        </span>
+        <span>{labels?.hint ?? (readOnly ? "Read-only availability" : "")}</span>
       </div>
     </div>
   );
@@ -1398,12 +1416,6 @@ export default function App() {
     availability: "Your availability",
     results: "Group results",
   };
-  const pageHints: Record<View, string> = {
-    create: "Pick a few dates. We’ll help your group find its moment.",
-    share: "One link for your study crew. One just for you.",
-    availability: "Make a little room for learning together.",
-    results: "A shared time, with everyone included.",
-  };
   return (
     <div className="app-shell">
       <header className="site-header">
@@ -1420,10 +1432,12 @@ export default function App() {
             Study Group Planner
           </a>
           <div className="header-info">
-            <span className="header-note">
-              <Icon name="check" size={16} />
-              No account needed
-            </span>
+            {isParticipant && (
+              <span className="header-note">
+                <Icon name="check" size={16} />
+                No account needed
+              </span>
+            )}
             <span className="role-pill">
               {view === "availability" ? "Participant view" : "Organiser view"}
             </span>
@@ -1450,13 +1464,7 @@ export default function App() {
         )}
         <div className="page-heading">
           <div>
-            {!isParticipant && (
-              <p className="page-kicker">
-                STEP {currentStep + 1} OF {ORGANISER_STEPS.length} <span>·</span> THE STUDY PLAN
-              </p>
-            )}
             <h1>{pageTitles[view]}</h1>
-            <p className="page-hint">{pageHints[view]}</p>
           </div>
         </div>
 
@@ -1507,8 +1515,7 @@ export default function App() {
                   </p>
                 </div>
                 <p className="field-note">
-                  Pick dates in the calendar: click, or drag across days, even into the next months.
-                  Then adjust the open times for each date in the grid.
+                  Click or drag to pick dates, then set each date's hours in the grid.
                 </p>
                 <div className="dates-layout">
                   <MonthPicker dates={dates} editing={editingDates} onChange={pickDates} />
@@ -1605,10 +1612,7 @@ export default function App() {
                         <>
                           <div className="hours-bar-title">
                             <strong>Type exact hours</strong>
-                            <span>
-                              Click a block in the grid. Click more blocks to change several at
-                              once.
-                            </span>
+                            <span>Click a block (or several) to edit its hours.</span>
                           </div>
                           <div className="hours-bar-fields">
                             <Button
@@ -1662,9 +1666,7 @@ export default function App() {
               </div>
             )}
             <div className="action-footer">
-              <span className="next-step-note">
-                Next up: invite your study crew <Icon name="arrow" size={17} />
-              </span>
+              <span />
               <Button type="submit" disabled={creating}>
                 {creating ? (
                   <>
@@ -1847,7 +1849,7 @@ export default function App() {
               </div>
             </div>
             <div className="availability-instructions">
-              <p>Click or drag, also diagonally across dates, to select 15-minute blocks.</p>
+              <p>Click or drag across dates and times to mark when you're free.</p>
               <Button
                 variant="text"
                 onClick={() => {
@@ -1990,7 +1992,6 @@ export default function App() {
                     <div className="nearest-heading">
                       <div>
                         <p className="nearest-kicker">Nearest time everyone is free</p>
-                        <p>The earliest moment on your dates when all respondents are available.</p>
                       </div>
                     </div>
                     {loadingResults && (
@@ -2075,13 +2076,11 @@ export default function App() {
                     </div>
                   ) : !snapshot ? (
                     <div className="results-empty">
-                      <h3>
-                        {responses.length ? "Your next session starts here." : "No responses yet"}
-                      </h3>
+                      <h3>{responses.length ? "Results not loaded" : "No responses yet"}</h3>
                       <p>
                         {responses.length
-                          ? "View results to find a time that fits your whole group."
-                          : "Share the invitation to get your study crew started."}
+                          ? "Click “View results” to find times that fit everyone."
+                          : "Share the invitation link with your group."}
                       </p>
                       {!responses.length && (
                         <Button variant="secondary" onClick={() => navigate("share")}>
@@ -2107,11 +2106,10 @@ export default function App() {
                     <div className="match-results">
                       <div className="match-success">
                         <div>
-                          <h3>A little overlap. A great start.</h3>
-                          <p>
+                          <h3>
                             {matches.length} {matches.length === 1 ? "time works" : "times work"}{" "}
-                            for everyone in your group.
-                          </p>
+                            for everyone
+                          </h3>
                         </div>
                       </div>
                       {[...new Set(matches.map((m) => m.date))].map((date) => (

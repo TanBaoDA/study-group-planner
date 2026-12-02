@@ -38,6 +38,7 @@ Open a specific screen directly with `?view=create`, `?view=share`, `?view=avail
    - Click a cell to toggle it.
    - **Drag in any direction, including diagonally**: the rectangle between the start cell and the current cell (across dates and times) is selected, like when2meet. Starting a drag on a selected cell erases the rectangle instead. Works with mouse, touch and pen.
    - Or type a time range with "Enter time range".
+   - With many dates, the grid scrolls sideways (trackpad, Shift + wheel, or the arrows above it); the time column and date headings stay in place, and dragging to the grid's edge scrolls by itself. The Create grid works the same way.
    - After **Submit availability**, a confirmation page shows a short summary of what was sent (total time and the times per date) with "Change my times".
 4. **Results**: computes every interval of the chosen duration where all respondents are free; the best match is highlighted. Opening Results fetches the responses automatically, and the top card shows the **nearest time everyone is free**, the earliest moment when everyone is free (e.g. "Tuesday 22 September, 14:00–15:00"), with a one-click "Use 60 minutes instead" when it is shorter than the session, or "None" when there is no shared time (`findEarliestSharedTime` in `src/planner.ts`). "View individual availability" lists each person's free times **as text** per date (e.g. `Mon 21 Sept 10:00–11:00`), no per-person grid.
 
@@ -53,7 +54,8 @@ The "Prototype examples" menu (bottom right) loads demo scenarios (no responses 
 - One font (`system-ui`), sizes 14 / 16 / 24 px, bold for headings.
 - Images, logo and avatars are still placeholders: grey box with a diagonal X (`.wireframe-placeholder`).
 - Buttons 40 px high, 8 px radius. Primary = `--accent` fill + white text, secondary = white + border, tertiary = underlined text.
-- Spacing on an 8 px grid; cards have a 1 px `--line` border.
+- Spacing on an 8 px grid. Few frames: page sections have no box; only the calendar, the time grid, inputs and buttons keep a 1 px `--line` border. Tinted boxes are kept for warnings (private link) and the nearest-time card.
+- Text is short: instructions and warnings only, no slogans or encouragement lines.
 - Time unit is **15 minutes** everywhere (`SLOT_MINUTES` in `src/planner.ts`): durations 15–1440 min in 15-min steps, survey window in 15-min steps, one grid row per 15 min.
 - Accessibility: text contrast at least 4.5:1 and control borders at least 3:1 (ratios are noted next to each token), visible green focus outline, all controls reachable by keyboard, never colour alone (hatching, labels, check marks).
 
