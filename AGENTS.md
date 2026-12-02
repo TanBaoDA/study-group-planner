@@ -10,7 +10,7 @@ This repo is a TU Delft HAIP (CSE12B) student project: a **clickable prototype**
 
 ## Rules
 
-1. **Keep the soft mint style.** Use only the colour tokens defined at the top of `src/index.css` (no new hex values in rules), with the meanings in README "Design rules": light mint = organiser's open hours, mint fill = marked free time, hatched grey = closed. One `system-ui` font, 14/16/24 px text, 8 px radius, 1 px borders, no shadows, gradients, emoji or illustrations. Images/logos/avatars are `.wireframe-placeholder` boxes with an X. Keep the participant page (Availability) without the organiser step bar.
+1. **Keep the sage & apricot style.** Use only the colour tokens defined at the top of `src/index.css` (no new hex values in rules), with the meanings in README "Design rules": light sage = organiser's open hours, sage fill = marked free time, hatched grey = closed. One `system-ui` font, 14/16/24 px text, 8 px radius, 1 px borders, no shadows, gradients, emoji or illustrations. Images/logos/avatars are `.wireframe-placeholder` boxes with an X. Keep the participant page (Availability) without the organiser step bar.
 2. **Time unit is 15 minutes.** Use `SLOT_MINUTES` from `src/planner.ts`; never hard-code 30 or 15. Slot index = minutes / 15.
 3. **Don't break the availability grid interactions** in `AvailabilityCalendar` (`src/App.tsx`): click toggles a cell; dragging selects (or, when starting on a selected cell, erases) the rectangle between the start and current cell across dates and times; it uses `onPointerMove` on `.time-grid` + `document.elementFromPoint` and `data-date` / `data-slot` attributes so touch and pen work too.
 4. **Results view** shows each respondent's availability as text ranges per date (`availabilityRanges`), not as a grid.

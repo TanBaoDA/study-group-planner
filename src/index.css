@@ -6,29 +6,29 @@
     color: var(--ink);
     background: var(--canvas);
     font-synthesis: none;
-    /* Soft mint palette (see README "Design rules"). Contrast checked against WCAG AA. */
-    --ink: #1f2a26; /* 14.8:1 on white */
-    --ink-2: #3f4d48;
-    --muted: #5c6b66; /* 5.6:1 on white */
-    --faint: #7e8c87; /* 3.5:1, icons and large text only */
+    /* Sage & apricot palette (see README "Design rules"). Contrast checked against WCAG AA. */
+    --ink: #24291f; /* 14.9:1 on white */
+    --ink-2: #41473b;
+    --muted: #5f6658; /* 6.0:1 on white, 5.8:1 on canvas */
+    --faint: #80887a; /* 3.6:1, icons and large text only */
     --on-accent: #fff;
-    --canvas: #f7faf8;
+    --canvas: #fdfcf8;
     --surface: #fff;
-    --soft: #f2f7f4;
-    --soft-2: #e8f0ec;
-    --line: #dce5e1;
-    --line-soft: #e8efeb;
-    --control: #7e8c87; /* input and button borders, 3.5:1 */
-    --control-strong: #5c6b66;
-    --accent: #2f7a62; /* buttons, focus, active step; white text 5.2:1 */
-    --accent-hover: #245c4a;
-    --accent-text: #1f5c49; /* text on pastel mint, 6.9:1 */
-    --accent-soft: #e3f4ec; /* open hours, selected chips */
-    --accent-mid: #a8dcc5;
-    --free: #6cc3a0; /* marked free time; dark text 6.3:1, edged with --accent */
-    --free-ink: #17352b;
-    --peach: #fdebdd;
-    --peach-ink: #8a4b0f;
+    --soft: #f3f6ef;
+    --soft-2: #e9eee3;
+    --line: #e0e4d8;
+    --line-soft: #ebeee5;
+    --control: #80887a; /* input and button borders, 3.6:1 */
+    --control-strong: #5f6658;
+    --accent: #4c7a3f; /* buttons, focus, active step; white text 5.0:1 */
+    --accent-hover: #3a5f30;
+    --accent-text: #3a5f30; /* text on pastel sage, 6.6:1 */
+    --accent-soft: #eef4e8; /* open hours, selected chips */
+    --accent-mid: #c5dcb5;
+    --free: #9ccb85; /* marked free time; dark text 7.3:1, edged with --accent */
+    --free-ink: #1f3317;
+    --peach: #ffe8d6;
+    --peach-ink: #8f420c;
     --slot-height: 20px;
   }
 
@@ -3013,4 +3013,46 @@
 /* The participant grid takes the height left under the event line. */
 .view-availability .calendar-scroll {
   height: clamp(360px, calc(100dvh - 440px), 800px);
+}
+
+/* ---------- No outer frames: pages sit on the view itself ---------- */
+
+/* The page is not a box: content lines up with the header and fills the view. */
+.planner-box {
+  margin-top: 8px;
+  padding: 24px 0 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Create: "Candidate dates and times" is a section, not a second box;
+   the calendar and the grid inside it keep their own outline. */
+.create-form .dates-field {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* No divider above the page buttons; space separates them. */
+.action-footer {
+  margin-top: 32px;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The page ground is a warm off-white; inputs, calendar and grids stay white on it. */
+.app-shell {
+  background: var(--canvas);
+}
+
+/* Text buttons sit on the page ground, so they have no fill of their own. */
+.btn-text,
+.demo-toggle {
+  background: transparent;
+}
+
+.btn-text:hover:not(:disabled),
+.demo-toggle:hover:not(:disabled) {
+  background: var(--soft-2);
 }

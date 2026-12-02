@@ -621,12 +621,27 @@ const AvailabilityCalendar = memo(function AvailabilityCalendar({
     return () => window.removeEventListener("pointermove", move);
   }, [edge]);
   useEffect(() => {
-    if (scrollRef.current) {
-      const rowHeight =
-        Number.parseFloat(getComputedStyle(scrollRef.current).getPropertyValue("--slot-height")) ||
-        42;
-      scrollRef.current.scrollTop = Math.max(0, ((scrollTo - start) / SLOT_MINUTES) * rowHeight);
-    }
+    // Put the first useful time at the top, measured from the rendered rows (so zoom, fonts
+    // and screen size can't shift it), and again after the layout settles.
+    const scrollToFirstTime = () => {
+      const box = scrollRef.current;
+      if (!box) return;
+      const row = box.querySelector<HTMLElement>(
+        `[data-slot="${Math.floor(scrollTo / SLOT_MINUTES)}"]`,
+      );
+      const header = box.querySelector<HTMLElement>(".calendar-corner")?.offsetHeight ?? 0;
+      if (!row) return;
+      const offset =
+        row.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+      box.scrollTop = Math.max(0, offset - header);
+    };
+    scrollToFirstTime();
+    const frame = requestAnimationFrame(scrollToFirstTime);
+    const late = window.setTimeout(scrollToFirstTime, 250);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(late);
+    };
   }, [start, scrollTo]);
   useEffect(() => {
     const stop = (e: PointerEvent) => {
