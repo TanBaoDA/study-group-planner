@@ -1173,10 +1173,14 @@ export default function App() {
   const [eventError, setEventError] = useState("");
   // What this person last submitted, for the confirmation page.
   const [submitted, setSubmitted] = useState<Availability | null>(null);
+  // Live: a participant has the event link but not the organiser's private manage token.
+  // They only ever see the Availability page; Create, Share and Results are the organiser's.
+  const participantOnly = live && Boolean(eventId) && !manageToken;
   const [view, setView] = useState<View>(() => {
     const wanted = VIEWS.some((v) => v.id === initialView) ? initialView : "create";
     // Live: without an event link there is nothing to share or show yet.
     if (live && !new URLSearchParams(window.location.search).get("event")) return "create";
+    if (participantOnly) return "availability";
     return wanted;
   });
   // A real event starts blank; the demo (?demo=1) keeps its example event.
@@ -1450,7 +1454,8 @@ export default function App() {
     snapshot !== null && JSON.stringify(snapshot) !== JSON.stringify(responses);
   const times = Array.from({ length: 97 }, (_, i) => i * SLOT_MINUTES);
   const busy = creating || loadingResults || saveState === "saving";
-  const navigate = (next: View) => {
+  const navigate = (wanted: View) => {
+    const next = participantOnly ? "availability" : wanted;
     setView(next);
     const url = new URL(window.location.href);
     url.searchParams.set("view", next);
@@ -1880,6 +1885,8 @@ export default function App() {
             href="?view=create"
             className="brand"
             onClick={(e) => {
+              // A participant leaves the event they were invited to and starts a fresh page.
+              if (participantOnly) return;
               e.preventDefault();
               navigate("create");
             }}
@@ -2243,10 +2250,12 @@ export default function App() {
                   <Button variant="secondary" onClick={() => setSaveState("editing")}>
                     Change my times
                   </Button>
-                  <Button variant="text" onClick={() => navigate("results")}>
-                    View organiser results
-                    <Icon name="arrow" size={18} />
-                  </Button>
+                  {!participantOnly && (
+                    <Button variant="text" onClick={() => navigate("results")}>
+                      View organiser results
+                      <Icon name="arrow" size={18} />
+                    </Button>
+                  )}
                 </div>
               </section>
             )}
