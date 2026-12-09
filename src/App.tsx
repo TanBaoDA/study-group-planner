@@ -2190,7 +2190,7 @@ export default function App() {
                   </div>
                 )}
                 <div className="action-footer">
-                  <span className="demo-note">Demo links do not store or protect data.</span>
+                  {!live && <span className="demo-note">Demo links do not store or protect data.</span>}
                   <div className="footer-actions">
                     <Button
                       variant="text"

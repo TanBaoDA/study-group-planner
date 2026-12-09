@@ -646,6 +646,11 @@
   border-top: 1px solid var(--line-soft);
 }
 
+/* Keeps the buttons on the right when the footer has no note beside them. */
+.action-footer > .footer-actions {
+  margin-left: auto;
+}
+
 .next-step-note {
   display: inline-flex;
   align-items: center;
